@@ -79,7 +79,24 @@ Dataset Terms apply to it.
 python3 -I tests/pii/redact.py --dry-run                                   # download, check, self-test
 PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py           # locked split, 40 records
 PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full
+PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full --vault shared
+python3 -I tests/pii/redact.py --split full --preds other.jsonl --name other   # no sidecar
 ```
+
+Vault modes (`--vault`):
+
+- `per-record` (default) gives each record its own vault user. Each record is a first sight, so this mode shows
+  the leak for a person that the vault does not know yet.
+- `shared` uses one vault user for all records. Entities from earlier records become vault hits in later records.
+  A wrong entity also matches in later records, so this mode shows vault false positives.
+
+The report writes the mode into the field `vault`. Do not compare a report from before 2026-12-10 with a newer
+report. The older reports used one vault user for all records and counted partial and masked entities in scope.
+
+`--preds PATH` scores a saved predictions file with the same code and makes no HTTP call. The file is JSONL. It has
+one object for each record of the language, in data order:
+`{"record": <index>, "spans": [{"start", "end", "kind", "detector"}]}`. The offsets are UTF-16 units in the original
+text. `--name` sets the detector name in the report (default `pseudo-svc`).
 
 Scoring:
 
@@ -89,9 +106,15 @@ Scoring:
    count. The report gives the entity leak and the character leak per group.
 3. "in scope" holds the types that `pseudo-svc` masks: names, `National_Identification_Number`, phones, emails and
    addresses. For an address, the city after the postcode is not a target, as in the corpus rule above.
-4. `HETU` is split by checksum. Most REDACT identity codes have an invalid checksum, and the sidecar masks only
+4. "standard policy" holds the in-scope types and the identifiers that a standard PII policy also masks: dates of
+   birth, passport, tax, driving licence and card numbers, static IP addresses, social media identifiers, account
+   statements and passwords.
+5. An entity with a `disclosure_form` other than `complete` is partial or pre-masked (for example,
+   "m***@gmail.com"). It counts only in the group "partial or masked". It is not in any other group and not in the
+   list of misses.
+6. `HETU` is split by checksum. Most REDACT identity codes have an invalid checksum, and the sidecar masks only
    valid ones.
-5. A predicted span that overlaps no gold entity counts as a false positive. REDACT does not label every PII value
+7. A predicted span that overlaps no gold entity counts as a false positive. REDACT does not label every PII value
    (for example, company addresses), so read the list before you call a span a false positive.
 
 The report has no thresholds and the script always exits 0 after a run.

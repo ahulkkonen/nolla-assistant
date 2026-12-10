@@ -3,6 +3,8 @@
 Usage:
   PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py            # locked split, 40 FI records
   PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full   # 537 FI records
+  PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --vault shared  # one vault user for all records
+  python3 -I tests/pii/redact.py --preds other.jsonl --name other   # score saved predictions; no sidecar
   python3 -I tests/pii/redact.py --dry-run     # download, check, profile, self-test; no sidecar
 
 The data is downloaded at run time into --cache and never enters this repository (REDACT Dataset Terms:
@@ -36,6 +38,9 @@ SCOPE = {
     "Personal_Email_Address": "EMAIL", "Work_Email_Address": "EMAIL",
     "Address_Personal": "ADDRESS", "Address_Work": "ADDRESS",
 }
+STANDARD = set(SCOPE) | {"Date_of_Birth", "Passport_Number", "Tax_Reference_Number", "Static_IP_Address",
+                         "Social_Media_Identifiers", "Credit_Card_Numbers", "Account_Statements", "Password",
+                         "Driving_License_Number"}
 HETU_RE = re.compile(r"^(\d{6})[-+A-FU-Y](\d{3})([0-9A-Y])$", re.I)
 CITY_AFTER_POSTCODE = re.compile(r"\d{5}(\s+\D+)$")
 
@@ -119,8 +124,11 @@ def score(recs: list[dict], golds: list[list[dict]], preds: list[list[dict]]) ->
         rid, text = r["record_id"], r["text"]
         for g in gs:
             shown, total = visible(text, g, ps)
-            groups = [f"type {g['type']}", "all types"]
-            if g["kind"]:
+            complete = g["form"] == "complete"
+            groups = [f"type {g['type']}", "all types"] if complete else ["partial or masked"]
+            if complete and g["type"] in STANDARD:
+                groups.append("standard policy")
+            if complete and g["kind"]:
                 groups += [g["kind"], "in scope"]
                 if g["kind"] == "HETU":
                     groups.append("HETU valid checksum" if g["hetu_valid"] else "HETU invalid checksum")
@@ -129,7 +137,7 @@ def score(recs: list[dict], golds: list[list[dict]], preds: list[list[dict]]) ->
                 leaked[k] += shown > 0
                 chars[k] += total
                 shown_chars[k] += shown
-            if shown and g["kind"]:
+            if shown and complete and g["kind"]:
                 misses.append({"record": rid, "type": g["type"], "surface": H.surface(text, g),
                                "partial": shown < total})
         for p in ps:
@@ -137,8 +145,8 @@ def score(recs: list[dict], golds: list[list[dict]], preds: list[list[dict]]) ->
                 false_pos.append({"record": rid, "kind": p["kind"], "detector": p["detector"],
                                   "surface": H.surface(text, p)})
     pct = lambda a, b: round(100 * a / b, 1) if b else None  # noqa: E731
-    order = ["in scope", "all types", "PERSON", "HETU", "HETU valid checksum", "HETU invalid checksum", "PHONE",
-             "EMAIL", "ADDRESS"]
+    order = ["in scope", "standard policy", "all types", "PERSON", "HETU", "HETU valid checksum",
+             "HETU invalid checksum", "PHONE", "EMAIL", "ADDRESS", "partial or masked"]
     keys = [k for k in order if k in ent] + sorted(k for k in ent if k not in order)
     n_pred = sum(map(len, preds))
     return {
@@ -152,13 +160,37 @@ def score(recs: list[dict], golds: list[list[dict]], preds: list[list[dict]]) ->
 
 
 def report(res: dict, meta: dict) -> None:
-    print(f"REDACT {meta['split']} {meta['language']}: {meta['records']} records, "
+    vault = f", vault {meta['vault']}" if "vault" in meta else ""
+    print(f"REDACT {meta['split']} {meta['language']}, {meta['detector']}{vault}: {meta['records']} records, "
           f"{meta['skipped_misaligned']} misaligned gold spans skipped")
     print(f"  {'group':38} {'entities':>8} {'ent leak %':>10} {'char leak %':>11}")
     for k, v in res["leak"].items():
         print(f"  {k:38} {v['entities']:8} {v['entity_leak_pct']!s:>10} {v['char_leak_pct']!s:>11}")
     print(f"predicted spans {res['predicted']}, overlapping no gold entity {res['false_positive_pct']} % "
           f"{res['false_positives_by_kind']}")
+
+
+def mask_all(url: str, recs: list[dict], user_id: str, vault: str, post=H.post) -> list[list[dict]]:
+    """Predictions from `POST /mask`. Per-record vault mode gives each record its own vault user, so every
+    record is a first sight; shared mode lets entities from earlier records become vault hits."""
+    preds = []
+    for i, r in enumerate(recs):
+        uid = f"{user_id}-{i}" if vault == "per-record" else user_id
+        resp = post(url, "/mask", {"user_id": uid, "session_id": f"redact-{i}", "text": r["text"]})
+        preds.append(H.to_original(r["text"], resp.get("spans", [])))
+    return preds
+
+
+def load_preds(lines: list[str], n: int) -> list[list[dict]]:
+    """Predictions from a JSONL file: one object per record in data order, spans in UTF-16 offsets."""
+    try:
+        rows = [json.loads(line) for line in lines if line.strip()]
+        if [r["record"] for r in rows] != list(range(n)):
+            raise SystemExit(f"--preds: expected records 0..{n - 1} in order, got {len(rows)} rows")
+        return [[{"start": s["start"], "end": s["end"], "kind": s.get("kind", "?"), "detector": s.get("detector", "?")}
+                 for s in r["spans"]] for r in rows]
+    except (ValueError, KeyError, TypeError) as e:
+        raise SystemExit(f"--preds: bad row: {type(e).__name__} {e}") from None
 
 
 def self_test() -> None:
@@ -179,6 +211,23 @@ def self_test() -> None:
     assert H.surface(rec["text"], golds[1]) == "Mikko", "code point offsets must become UTF-16 offsets"
     res = score([rec], [golds], [[{**golds[0], "kind": "ADDRESS", "detector": "codes"}]])
     assert res["leak"]["ADDRESS"]["entity_leak_pct"] == 0.0 and res["leak"]["PERSON"]["entity_leak_pct"] == 100.0
+    assert res["leak"]["standard policy"]["entities"] == 2 and "partial or masked" not in res["leak"]
+    masked = {**rec, "entities": [{**rec["entities"][1], "disclosure_form": "partial"}]}
+    res = score([masked], [gold_spans(masked)[0]], [[]])
+    assert list(res["leak"]) == ["partial or masked"] and not res["misses"]
+    seen = []
+    mask_all("u", [rec, rec], "x", "per-record", lambda *a: seen.append(a[2]["user_id"]) or {"spans": []})
+    mask_all("u", [rec, rec], "x", "shared", lambda *a: seen.append(a[2]["user_id"]) or {"spans": []})
+    assert seen == ["x-0", "x-1", "x", "x"]
+    lines = [json.dumps({"record": i, "spans": [{**golds[1], "kind": "PERSON", "detector": "t"}]}) for i in range(2)]
+    preds = load_preds(lines, 2)
+    assert preds[1] == [{"start": 38, "end": 43, "kind": "PERSON", "detector": "t"}]
+    assert score([rec, rec], [golds, golds], preds)["leak"]["PERSON"]["entity_leak_pct"] == 0.0
+    try:
+        load_preds(lines[1:], 2)
+        raise AssertionError("a missing record must fail")
+    except SystemExit:
+        pass
 
 
 def main() -> int:
@@ -186,35 +235,45 @@ def main() -> int:
     ap.add_argument("--split", choices=SPLITS, default="sample", help="sample: the locked 1000-record split")
     ap.add_argument("--language", default="FI")
     ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "nolla-redact")
-    ap.add_argument("--out", type=Path, help="report JSON (default: <cache>/run-<split>-<language>.json)")
+    ap.add_argument("--out", type=Path, help="report JSON (default: <cache>/run-<split>-<language>-<name>[-<vault>].json)")
     ap.add_argument("--url", default=os.environ.get("PSEUDO_URL"))
-    # A fresh vault user per run, so entities from an earlier run do not turn into vault hits.
+    # A fresh vault user per run, so entities from an earlier run do not turn into vault hits. Per-record mode
+    # appends the record index to it.
     ap.add_argument("--user-id", default=f"redact-{uuid.uuid4().hex[:8]}")
+    ap.add_argument("--vault", choices=["per-record", "shared"],
+                    help="per-record (default): a vault user per record (first sight); shared: one vault user for all records")
+    ap.add_argument("--preds", type=Path, help="score this predictions JSONL file; no HTTP")
+    ap.add_argument("--name", default="pseudo-svc", help="detector name in the report")
     ap.add_argument("--dry-run", action="store_true", help="download, check and profile the data; no HTTP")
     args = ap.parse_args()
+    if args.preds and args.vault:
+        ap.error("--vault applies to sidecar runs only, not to --preds")
+    args.vault = args.vault or "per-record"
 
     recs = [r for r in fetch(args.split, args.cache) if r["axes"]["language"] == args.language]
     parsed = [gold_spans(r) for r in recs]
     golds, skipped = [g for g, _ in parsed], sum(n for _, n in parsed)
     meta = {"benchmark": "REDACT", "commit": COMMIT, "split": args.split, "language": args.language,
-            "records": len(recs), "skipped_misaligned": skipped}
+            "records": len(recs), "skipped_misaligned": skipped, "detector": args.name}
     if args.dry_run:
         self_test()
         types = Counter(g["type"] for gs in golds for g in gs)
         print(json.dumps(meta), "\nin scope:", sum(n for t, n in types.items() if t in SCOPE), "of", types.total())
         print("self-test OK")
         return 0
-    if not args.url:
-        print("PSEUDO_URL is not set (or pass --url); use --dry-run to check the data only", file=sys.stderr)
+    if args.preds:
+        preds = load_preds(args.preds.read_text(encoding="utf-8").splitlines(), len(recs))
+    elif not args.url:
+        print("PSEUDO_URL is not set (or pass --url or --preds); use --dry-run to check the data only",
+              file=sys.stderr)
         return 1
-
-    preds = []
-    for i, r in enumerate(recs):
-        resp = H.post(args.url, "/mask", {"user_id": args.user_id, "session_id": f"redact-{i}", "text": r["text"]})
-        preds.append(H.to_original(r["text"], resp.get("spans", [])))
+    else:
+        meta["vault"] = args.vault
+        preds = mask_all(args.url, recs, args.user_id, args.vault)
     res = score(recs, golds, preds)
     report(res, meta)
-    out = args.out or args.cache / f"run-{args.split}-{args.language}.json"
+    mode = f"-{meta['vault']}" if "vault" in meta else ""
+    out = args.out or args.cache / f"run-{args.split}-{args.language}-{args.name}{mode}.json"
     out.write_text(json.dumps({**meta, **res}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"report: {out}")
     return 0
