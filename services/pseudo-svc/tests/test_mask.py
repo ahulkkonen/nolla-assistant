@@ -544,7 +544,11 @@ def test_no_upgrade_when_a_full_name_shares_the_first_name(vault):
     assert sorted(c for _, c in _people(vault)) == ["Jari", "Jari Pouta", "Jari Virtanen"]
 
 
-def test_old_one_word_surrogate_still_collides_after_the_upgrade(vault):
+@pytest.mark.parametrize("seed", range(30))
+def test_old_one_word_surrogate_still_collides_after_the_upgrade(tmp_path, seed):
+    from app.vault import Vault
+
+    vault = Vault(str(tmp_path / "vault.db"), KEY, secret=bytes([seed]) * 32)
     e, old = _upgrade(vault, "s1")
     masked, spans, found = M.mask_input(vault, U, "s1", f"Hei {old}!")
     assert (masked, spans) == ("", []) and [(f["entity_id"], f["kind"]) for f in found] == [(e["id"], "PERSON")]
@@ -778,3 +782,52 @@ def test_three_token_name_is_one_person(vault):
     _, later = mask(vault, "Mikko Virtanen soitti takaisin.")
     assert [s["entity_id"] for s in later] == [spans[0]["entity_id"]]
     assert not [c for c in gazetteer.detect("Ensi Toivo Satamarahdin sopimus") if len(c.parts) == 3]
+
+
+def test_particle_surname_without_a_dvv_lemma(vault):
+    masked, spans = mask(vault, "Henrik Aleksander von Grönhagen soitti.")
+    assert [s["real_form"] for s in spans] == ["Henrik Aleksander von Grönhagen"] and " von " in masked
+    assert not re.search("Henrik|Aleksander|Grönhagen", masked)
+    assert vault.entity(U, spans[0]["entity_id"])["canonical"] == "Henrik Aleksander Grönhagen"
+    _, spans = mask(vault, "Puhuin Jan van der Berg kanssa.")
+    assert [s["real_form"] for s in spans] == ["Jan van der Berg"]
+    for text, tail in [("Eerik den Helige", "Helige"), ("Rosa al Forno", "Forno"), ("Marco el Capitán", "Capitán")]:
+        assert not [c for c in gazetteer.detect(text) if tail in c.surface], text
+
+
+def test_all_caps_pairs(vault):
+    for text, real, canonical in [("KORHONEN, ANNA MARIA", "KORHONEN, ANNA MARIA", "Anna Maria Korhonen"),
+                                  ("Hakija: ANNA KORHONEN", "ANNA KORHONEN", "Anna Korhonen"),
+                                  ("JAN VIRTANEN", "JAN VIRTANEN", "Jan Virtanen"),
+                                  ("KAI VIRTANEN", "KAI VIRTANEN", "Kai Virtanen"),
+                                  ("KORHONEN, KAI", "KORHONEN, KAI", "Kai Korhonen"),
+                                  ("TOM LEHTO", "TOM LEHTO", "Tom Lehto"),
+                                  ("ANNA KIVI", "ANNA KIVI", "Anna Kivi"),
+                                  ("MATTI MÄKI", "MATTI MÄKI", "Matti Mäki"),
+                                  ("RAUHA SAARI", "RAUHA SAARI", "Rauha Saari"),
+                                  ("ONNI KOSKI", "ONNI KOSKI", "Onni Koski")]:
+        masked, spans = mask(vault, text)
+        assert [s["real_form"] for s in spans] == [real] and real.split()[-1] not in masked, text
+        assert vault.entity(U, spans[0]["entity_id"])["canonical"] == canonical
+    for text in ["OSIO C — UUSI OSOITE", "Hakija: KORHONEN", "ANNA", "PER UNIT"]:
+        assert gazetteer.detect(text) == [], text
+
+
+@needs_lexicon
+def test_voikko_place_name_is_no_person(vault):
+    assert mask(vault, "Kävin Pasilan poliisiasemalla eilen.")[1] == []
+    assert [s["real_form"] for s in mask(vault, "Soitin eilen Mäkelälle.")[1]] == ["Mäkelälle"]
+
+
+@needs_lexicon
+def test_vault_keeps_a_known_surname_that_voikko_reads_as_a_place(vault):
+    S.get_or_create_entity(vault, U, "PERSON", "Mikko Kontula")
+    masked, spans = mask(vault, "Soitin Kontulan kanssa eilen.")
+    assert [s["real_form"] for s in spans] == ["Kontulan"] and "Kontula" not in masked
+
+
+def test_surrogate_pools_hold_no_name_the_gazetteer_skips():
+    pools = S.pools()
+    names = {n for ns, _, _ in pools.values() for n in ns}
+    assert not [n for n in names if gazetteer.place(n) or gazetteer.common_word(n)]
+    assert all(len(pools[k][0]) >= 3 for k in pools if len(k) == 2)

@@ -154,6 +154,60 @@ fewer matches of the wrong entities that already exist.
     `sarjanumero 230894-972H` (no hetu word); the gold addresses `Pitkäsilta 3`,
     `Pasilanraitio 11 B 4` and `Koivupuistossa 7`; the lower-case decoy `koirapuistossa 3 kertaa`.
 
+### PR D: Edge cases
+
+18. **D1. A particle with an unknown surname.** `_particle_name` takes one or two particles from the list
+    `PARTICLES` (`von`, `van`, `der`, `de`, `la`, `af` and others) between a first name and a name-shaped
+    token: `Jan van der Berg`, `Maria de la Chapellen`. When the DVV lists have the surname with this
+    particle, the lemma is the DVV surname and the score is 0.95, as before. Otherwise the token is its own
+    lemma and the score is 0.75, but only after the particles in `UNKNOWN_PARTICLES` (`von`, `van`, `der`,
+    `af`, `zu`) and only when the token is no place, no ordinary word and no `STOP` word. The token checks
+    alone do not stop `Eerik den Helige`, `Rosa al Forno` and `Marco el Capitán`: Voikko and Omorfi do not
+    know `Helige`, `Forno` and `Capitán`. The particle list stops them. Two nominative first names before the particle are the parts `first` and
+    `first2`: `Henrik Aleksander von Grönhagen` is one person, `Henrik Aleksander Grönhagen`. The particles
+    stay in the text, unmasked. Before, the DVV lists had to know the surname with its particle, and
+    `Grönhagen` leaked. An inflected surname without a DVV lemma is its own lemma: the surrogate is then
+    in the nominative.
+19. **D2. No surrogate that the gazetteer skips.** `pools()` leaves out a name that the gazetteer does not
+    detect when it is alone: a place (`place`), an ordinary word (`common_word`), and a first name that
+    the gazetteer reads as a brand (Omorfi `ORG`) or as a place with fewer than `COMMON_NAME_COUNT`
+    holders (Omorfi `GEO`: `Jonni`, `Kusti`). The reading rule applies to first names only, because it is
+    the rule of the gazetteer for a lone first name. Omorfi gives `GEO` to most surnames too
+    (`Virtanen`, `Korhonen`): the plan rule for all rows dropped 2,695 of 3,775 pool surnames. Before,
+    a one-word surrogate could be such a name. A later text with the old surrogate then gave no
+    candidate, and the collision check did not find it. This was the cause of the flaky test
+    `test_old_one_word_surrogate_still_collides_after_the_upgrade`. The test now runs over 30 fixed
+    vault secrets (`Vault(secret=)`), so each draw is the same in each run. Without D2, 10 of the 30
+    secrets fail. A test checks that no pool name is a place or an ordinary word, and that each pool at the
+    gender level keeps at least three names. Some narrow pools (one inflection class and harmony) had
+    fewer than three names before D2 too. `pick_name` then takes a wider pool.
+20. **D3. ALL-CAPS pairs.** `caps_names` reads tokens of two or more upper-case letters on their
+    capitalised form (`KORHONEN` gives `Korhonen`). A nominative first name and a surname
+    (`ANNA KORHONEN`), a nominative first name, a second one and a surname (`MIKKO JUHANI VIRTANEN`), and a
+    nominative surname, a comma and one or two nominative first names (`KORHONEN, ANNA MARIA`) are one
+    person, score 0.9. The thresholds and the count rule of the "Surname, First" pair (B2) apply. A lone
+    ALL-CAPS token is never a name, and a word in `LOWER_STOP` is never the surname:
+    `OSIO C — UUSI OSOITE` and `PER UNIT` give nothing. A first name in `LOWER_STOP` stays a first name,
+    so `JAN VIRTANEN`, `KAI VIRTANEN`, `KORHONEN, KAI` and `TOM LEHTO` mask. Each part carries its case
+    from the capitalised form, so the vault learns no ALL-CAPS real form. The surrogate is in normal case (`Hakija: Marita Vitikainen`). Before, ALL-CAPS
+    names were no tokens and leaked.
+21. **D4. Places that Voikko knows.** `place()` is also true for a word that Voikko knows only as a
+    place name (`CLASS` `paikannimi` in each analysis) when each of its DVV lemmas has fewer than
+    `LONE_SURNAME_MIN` (200) holders: `Pasilan poliisiasemalla` gives no PERSON (Pasila: 108 surname
+    holders). The count limit is necessary: Voikko reads 167 DVV surnames only as places, among them
+    `Nieminen` (18,669 holders), `Mäkelä` and `Peltola`. The plan rule without the limit made these
+    surnames places, and a lone `Niemiselle` leaked. `Kumpula` (1,237 holders) stays a surname. The
+    leak risk: a lone surname with fewer than 200 holders that is also a district or a village
+    (`Pasila`, `Kontula`, `Puistola`) is not masked at first sight. A rare surname that is missing from
+    the DVV lists and that Voikko reads only as a place is not masked at first sight either, because a
+    word with no DVV lemma passes the count limit. The vault layer drops a lone known surname that is a
+    place (phase 12). It uses `place(word, voikko=False)`, the rule before D4, so a later lone `Kontulan`
+    of a known `Mikko Kontula` still masks. A full name (`Mikko Pasilan`) masks at first sight, because
+    the pair rule reads the DVV lemma first.
+22. **D5. Five corpus lines (c582 to c586).** Gold spans `Henrik Aleksander von Grönhagen`,
+    `VIRTANEN, SARI ANNELI` and `MIKKO LAHTINEN`; the decoys `UUSI OSOITE` (an ALL-CAPS heading) and
+    `Pasilan` (a district).
+
 ## Measured numbers
 
 Docker image `pa-local-pseudo-svc` with all layers, the app code mounted.
@@ -255,6 +309,37 @@ fix that also reads a hetu word inside a longer token:
 No name entity leaks that PR B masked. The new HETU false positives are example codes next to
 `henkilötunnus` ("jos henkilötunnus olisi vaikkapa …"), which REDACT does not label.
 
+### PR D
+
+Corpus gate (`tests/pii/harness.py`, 586 lines): every gate passes. The three new gold spans add 3 to the
+PERSON counts, and the gazetteer finds all three. The two new decoys are not hit.
+
+| Kind | Recall before | Recall after | Precision before | Precision after |
+|---|---|---|---|---|
+| PERSON | 434/436 0.995 | 437/439 0.995 | 434/438 0.991 | 437/441 0.991 |
+| first-sight names | 285/287 0.993 | 288/290 0.993 | | |
+| all other kinds | 1.0 | 1.0 | 1.0 | 1.0 |
+
+REDACT FI, full set, against the PR C numbers, with the review fixes (fresh sidecar per mode):
+
+| Measure | Per record, before | Per record, after | Shared, before | Shared, after |
+|---|---|---|---|---|
+| In-scope entity leak | 3.7 % | 3.6 % | 3.5 % | 3.4 % |
+| PERSON entity leak | 3.3 % | 3.2 % | 3.1 % | 2.9 % |
+| False-positive share | 12.3 % | 12.2 % | 14.4 % | 14.3 % |
+| PERSON false positives | 519 | 512 | 640 | 633 |
+| Lower-case vault PERSON false positives | 5 | 5 | 13 | 13 |
+
+Per record, 9 name entity leaks of PR C are masked now, and no new name entity leaks. Seven PERSON
+false positives are gone, all by D4: `Pasilan`, `Pasila` and `Don` (a river for Voikko, a first name
+with fewer than 200 holders). No new false positive.
+In the shared run, 9 name entity leaks of PR C are masked now, and no new name entity leaks. The seven
+false positives that are gone are the same words: the vault matched `Pasilan` and `Pasila` there.
+The review fixes (D1 particle list, D3 first names in `LOWER_STOP`, the vault place rule) change no leak count and no false positive. Per record, they add three predictions
+that overlap a gold entity, so the false-positive share rounds to 12.2 %.
+The shared run used a review version with an extra ALL-CAPS check that was then removed (see "Left as
+they are"). Per record, the final code gives the same numbers as that version.
+
 ## Rejected variants
 
 - **"Detected alone" rule.** A lone vault part would match only when the detectors also found the
@@ -308,8 +393,17 @@ No name entity leaks that PR B masked. The new HETU false positives are example 
   phase 33 reads only lower-case streets.
 - An invalid hetu with a hetu word more than five tokens away is not masked (C1). A word that only
   starts with a hetu word (`hetula`) also counts as a hetu word. This masks more, never less.
-- `test_old_one_word_surrogate_still_collides_after_the_upgrade` stays flaky (phase 34, "Left as
-  they are"). The cause is the surrogate draw (`Jonni`, `Kusti` have a GEO reading). PR D2 fixes it.
+- `test_old_one_word_surrogate_still_collides_after_the_upgrade` was flaky (phase 34, "Left as
+  they are"). The cause was the surrogate draw (`Jonni`, `Kusti` have a GEO reading). PR D2 fixes it.
+- A lone surname with fewer than 200 DVV holders, or with no DVV entry, that Voikko knows only as a
+  place (`Pasila`, `Kontula`) is not masked at first sight (D4). The full name masks, and a later lone
+  mention of a known person with this surname masks.
+- An ALL-CAPS heading of a first name and a surname that are also ordinary words (`RAUHA SAARI`) is
+  masked as a person (D3), because the same rule must mask `ANNA KIVI` and `MATTI MÄKI`. A leaked name
+  costs more than a masked heading (invariant 1).
+- An ALL-CAPS lone name (`KORHONEN`) and an ALL-CAPS name with an unknown surname are not masked
+  (D3), also when the vault knows the person. An ALL-CAPS pair of a known person masks with the
+  surrogate of that person.
 
 ## Status
 
@@ -324,3 +418,7 @@ The corpus gate passes at the phase-33 thresholds (576 lines). `pnpm lint` passe
 
 PR C done 2026-12-10. The pseudo-svc pytest suite passes in the image (184 tests). The corpus gate
 passes at the phase-33 thresholds (581 lines). `pnpm lint` passes.
+
+PR D done 2026-12-10. The pseudo-svc pytest suite passes in the image (216 tests) three times in a
+row, and with the review fixes (218 tests). The flaky test passes for each of its 30 secrets in 30 runs. The corpus gate passes at the
+phase-33 thresholds (586 lines). `pnpm lint` passes.

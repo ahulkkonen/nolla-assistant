@@ -11,7 +11,7 @@ from functools import lru_cache
 from . import forms
 from .detect.codes import (STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH, email_forms, hetu_check_char,
                            luhn_ok)
-from .detect.gazetteer import names
+from .detect.gazetteer import COMMON_NAME_COUNT, common_word, names, place, readings
 from .vault import SurrogateConflict
 
 PLACEHOLDER = {"PERSON": "henkilö", "HETU": "hetu", "IBAN": "tili", "PHONE": "puhelin", "EMAIL": "sähköposti",
@@ -66,14 +66,21 @@ def pair_limit(first: str) -> float:
 def pools() -> dict:
     """bucket key -> (names, counts, cumulative weights), sorted by count ascending so that the names under
     a count limit are a prefix; keys from specific to general. A first name too common to pair with any
-    pool surname (pair_limit <= LAST_MIN: Juhani, Maria) is left out."""
+    pool surname (pair_limit <= LAST_MIN: Juhani, Maria) is left out, and so is a name that the gazetteer skips
+    when it is alone: a place (Soini), an ordinary word (Matti, Laine) or a first name that the gazetteer reads
+    as a brand or a rare place (Jonni, Kusti)."""
     raw: dict[tuple, list] = {}
     db = names()
     rows = [("first", n, c, g) for n, (c, g) in db["first"].items()
             if c >= FIRST_MIN and n.isalpha() and pair_limit(n) > LAST_MIN]
     rows += [("last", n, c, None) for n, c in db["last"].items() if c >= LAST_MIN and n.isalpha()]
     pre = {k: forms.table(k) for k in ("first", "last")}  # precomputed names only, when the tables exist
-    rows = [r for r in rows if not pre[r[0]] or r[1] in pre[r[0]]]
+
+    def skipped(kind: str, n: str, c: int) -> bool:
+        r = readings(n) if kind == "first" else frozenset()
+        return place(n) or common_word(n) or "ORG" in r or "GEO" in r and c < COMMON_NAME_COUNT
+
+    rows = [r for r in rows if (not pre[r[0]] or r[1] in pre[r[0]]) and not skipped(*r[:3])]
     for kind, n, c, g in rows:
         cls, hv, gr = forms.classify(n, kind), forms.harmony(n), forms.grades(n, kind)
         for key in dict.fromkeys(keys(kind, g, cls, hv, gr)):

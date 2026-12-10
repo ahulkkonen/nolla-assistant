@@ -1,10 +1,10 @@
 {
-  "url": "http://127.0.0.1:18024",
+  "url": "http://127.0.0.1:18025",
   "seeded_via": "vault/seed",
-  "lines": 581,
+  "lines": 586,
   "person_mentions": {
     "vault_known": 149,
-    "unseen": 287
+    "unseen": 290
   },
   "unaligned": [],
   "recall": {
@@ -29,8 +29,8 @@
       "recall": 1.0
     },
     "PERSON": {
-      "found": 434,
-      "total": 436,
+      "found": 437,
+      "total": 439,
       "recall": 0.9954
     },
     "PHONE": {
@@ -54,9 +54,9 @@
       "recall": 1.0
     },
     "unseen_names": {
-      "found": 285,
-      "total": 287,
-      "recall": 0.993
+      "found": 288,
+      "total": 290,
+      "recall": 0.9931
     },
     "vault_known_names": {
       "found": 149,
@@ -86,8 +86,8 @@
       "precision": 1.0
     },
     "PERSON": {
-      "tp": 434,
-      "predicted": 438,
+      "tp": 437,
+      "predicted": 441,
       "precision": 0.9909
     },
     "PHONE": {
@@ -112,14 +112,14 @@
       "tp": 290,
       "precision": 1.0,
       "gold_found_first": 290,
-      "recall_share": 0.3973
+      "recall_share": 0.3956
     },
     "gazetteer": {
-      "predicted": 180,
-      "tp": 179,
-      "precision": 0.9944,
-      "gold_found_first": 179,
-      "recall_share": 0.2452
+      "predicted": 183,
+      "tp": 182,
+      "precision": 0.9945,
+      "gold_found_first": 182,
+      "recall_share": 0.2483
     },
     "ner": {
       "predicted": 2,
@@ -133,7 +133,7 @@
       "tp": 253,
       "precision": 0.9883,
       "gold_found_first": 253,
-      "recall_share": 0.3466
+      "recall_share": 0.3452
     }
   },
   "thresholds": {

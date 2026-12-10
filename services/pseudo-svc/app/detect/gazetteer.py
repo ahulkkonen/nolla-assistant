@@ -156,9 +156,16 @@ def counted(word: str) -> bool | None:
 
 
 @lru_cache(maxsize=50000)
-def place(word: str) -> bool:
-    """Municipality (any case) or a token Omorfi knows only as a place or a country."""
+def place(word: str, voikko: bool = True) -> bool:
+    """Municipality (any case), a token Voikko knows only as a place name with fewer than LONE_SURNAME_MIN DVV
+    holders (Pasilan; Voikko also reads Nieminen and Kumpula only as places), or a token Omorfi knows only as a
+    place or a country. voikko=False leaves out the Voikko rule (the vault layer: a known Kontula stays a name)."""
     if locality(word):
+        return True
+    v = _voikko() if voikko else None
+    an = v.analyze(word) if v else []
+    if an and all(a.get("CLASS") == "paikannimi" for a in an) \
+            and all(_count(lemma, kind) < LONE_SURNAME_MIN for lemma, kind in lemmas(word)):
         return True
     om = forms.omorfi()
     if om:
@@ -323,14 +330,19 @@ def lower_names(text: str) -> list[Candidate]:
     return out
 
 
+PARTICLES = frozenset("von van der den de del della di da dos du la le af zu ter ten el al".split())
+UNKNOWN_PARTICLES = frozenset("von van der af zu".split())
+
+
 @lru_cache(maxsize=1)
 def _particles() -> dict[str, list[str]]:
-    """Lower-case particle -> the rest of each DVV surname that starts with it: von -> [Hertzen, ...]."""
+    """Lower-case particles -> the rest of each DVV surname that starts with them: von -> [Hertzen, ...],
+    de la -> [Chapelle]."""
     out: dict[str, list[str]] = defaultdict(list)
     for n in names()["last"]:
-        head, _, rest = n.partition(" ")
-        if rest and head.islower():
-            out[head].append(rest)
+        m = re.fullmatch(r"((?:[a-z]+ )+)(\S.*)", n)
+        if m:
+            out[m.group(1)[:-1]].append(m.group(2))
     return out
 
 
@@ -342,15 +354,25 @@ def _nick_formal() -> dict[str, str]:
     return {n: name for name, nicks in reversed(nicknames().items()) for n in nicks}
 
 
-def _particle_name(text: str, m) -> tuple[int, int, str] | None:
-    """'Carl von Hertzenin' after the first name m: (start, end, lemma) of the inflected surname after the particle
-    (Hertzenin -> Hertzen); the particle itself stays in the text, unmasked."""
-    pm = re.match(r" ([a-z]{2,3}) ([A-ZÅÄÖ][a-zåäöéü]+)", text[m.end():m.end() + 80])
-    if not pm or pm.group(1) not in _particles():
+def _particle_name(text: str, m) -> tuple[int, int, str, float] | None:
+    """'Carl von Hertzenin' after the first name m: (start, end, lemma, score) of the inflected surname after one or
+    two particles (Hertzenin -> Hertzen, 0.95); the particles stay in the text, unmasked. A surname that the DVV
+    lists do not have with this particle (von Grönhagen, van der Berg) is its own lemma, score 0.75, only after
+    UNKNOWN_PARTICLES and when it is no place, ordinary word or STOP word (Eerik den Helige, Rosa al Forno)."""
+    pm = re.match(r" ((?:[a-z]{2,5} ){1,2})", text[m.end():m.end() + 13])
+    particle = pm.group(1)[:-1] if pm else ""
+    if not particle or not all(p in PARTICLES for p in particle.split()):
         return None
-    tail = pm.group(2)
-    lemma = next((n for n in _particles()[pm.group(1)] if tail in forms.rule_forms(n, "last").values()), None)
-    return (m.end() + pm.start(2), m.end() + pm.end(2), lemma) if lemma else None
+    tm = TOKEN_RE.match(text, m.end() + pm.end())
+    if not tm or not name_shaped(tm.group(0)):
+        return None
+    tail = tm.group(0)
+    lemma = next((n for n in _particles().get(particle, ()) if tail in forms.rule_forms(n, "last").values()), None)
+    if lemma:
+        return tm.start(), tm.end(), lemma, 0.95
+    if set(particle.split()) <= UNKNOWN_PARTICLES and tail not in STOP and not (place(tail) or common_word(tail)):
+        return tm.start(), tm.end(), tail, 0.75
+    return None
 
 
 def _lower_surname(text: str, m) -> tuple[int, int, str, float] | None:
@@ -407,10 +429,48 @@ def handles(text: str) -> list[Candidate]:
     return out
 
 
+def caps_names(text: str) -> list[Candidate]:
+    """ALL-CAPS full names (ANNA KORHONEN, KORHONEN, ANNA MARIA): a nominative first name and a surname above the
+    thresholds, read on the capitalised form (score 0.9). A lone ALL-CAPS token is never a name (OSIO, UUSI)."""
+    toks = [t for t in TOKEN_RE.finditer(text) if len(t.group(0)) > 1 and t.group(0).isupper()]
+    word = [cap(t.group(0).lower()) for t in toks]
+    lem = [first_last(w) for w in word]
+    first = [f == w for (f, _), w in zip(lem, word)]
+
+    def last(k):
+        """A surname above the threshold that is no LOWER_STOP word (PER UNIT)."""
+        return lem[k][1] and word[k].lower() not in LOWER_STOP
+
+    def sep(k):
+        return text[toks[k].end():toks[k + 1].start()] if k + 1 < len(toks) else None
+
+    out, i = [], 0
+    while i + 1 < len(toks):
+        if sep(i) == ", " and lem[i][1] == word[i] and first[i + 1] and _count(word[i], "last") > _count(word[i], "first"):
+            run = [(i, "last"), (i + 1, "first")] + ([(i + 2, "first2")] if sep(i + 1) == " " and first[i + 2] else [])
+        elif first[i] and sep(i) == " " and first[i + 1] and sep(i + 1) == " " and last(i + 2):
+            run = [(i, "first"), (i + 1, "first2"), (i + 2, "last")]
+        elif first[i] and sep(i) == " " and last(i + 1):
+            run = [(i, "first"), (i + 1, "last")]
+        else:
+            i += 1
+            continue
+        parts = []
+        for k, part in run:
+            lemma = lem[k][1] if part == "last" else word[k]
+            case = forms.case_of(word[k], lemma, "last" if part == "last" else "first")
+            parts.append(dict(start=toks[k].start(), end=toks[k].end(), part=part, lemma=lemma, case=case))
+        canonical = " ".join(p["lemma"] for p in sorted(parts, key=lambda p: ("first", "first2", "last").index(p["part"])))
+        start, end = parts[0]["start"], parts[-1]["end"]
+        out.append(Candidate(start, end, "PERSON", canonical, "gazetteer", 0.9, text[start:end], parts))
+        i += len(run)
+    return out
+
+
 def detect(text: str, ctx=None) -> list[Candidate]:
     toks = [m for m in name_tokens(text) if m.group(0) not in STOP]
     info = [(m, *first_last(m.group(0))) for m in toks]
-    out: list[Candidate] = handles(text)
+    out: list[Candidate] = handles(text) + caps_names(text)
 
     def surname(cur, nxt, head=None) -> bool:
         """nxt is the surname after the name token cur (the pair rule below); head is the first token of the name."""
@@ -441,14 +501,19 @@ def detect(text: str, ctx=None) -> list[Candidate]:
                                      0.75, text[m.start():run[-1].end()], parts))
                 i += len(run)
                 continue
-        noble = _particle_name(text, m) if first else None
-        if noble:  # Carl von Hertzenin: a DVV surname with a particle
-            start, end, lemma = noble
-            parts = [dict(start=m.start(), end=m.end(), part="first", lemma=first),
-                     dict(start=start, end=end, part="last", lemma=lemma)]
-            out.append(Candidate(m.start(), end, "PERSON", f"{first} {lemma}", "gazetteer", 0.95, text[m.start():end], parts))
+        two = first and w in names()["first"] and adjacent and nxt[1] == nxt[0].group(0) and _particle_name(text, nxt[0])
+        noble = two or (_particle_name(text, m) if first else None)
+        if noble:  # Carl von Hertzenin, Henrik Aleksander von Grönhagen: a surname with a particle
+            start, end, lemma, score = noble
+            parts = [dict(start=m.start(), end=m.end(), part="first", lemma=first)]
+            if two:
+                parts.append(dict(start=nxt[0].start(), end=nxt[0].end(), part="first2", lemma=nxt[1]))
+            parts.append(dict(start=start, end=end, part="last", lemma=lemma))
+            out.append(Candidate(m.start(), end, "PERSON", " ".join(p["lemma"] for p in parts), "gazetteer", score,
+                                 text[m.start():end], parts))
             full_firsts.add(first)
-            i += 2 if nxt and nxt[0].start() == start else 1
+            while i < len(info) and info[i][0].start() < end:
+                i += 1
             continue
         if last and w == last and nxt and text[m.end():nxt[0].start()] == ", " and nxt[1] == nxt[0].group(0) \
                 and (not first or _count(last, "last") > _count(first, "first")):

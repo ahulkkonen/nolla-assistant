@@ -161,4 +161,4 @@ def detect(text: str, ctx) -> list[Candidate]:
             and common_word(c.surface)
 
     return [c for c in out if not (lone_lower(c) or c.kind == "PERSON" and len(c.parts) == 1 and (
-        plural_first(c) or c.parts[0]["part"] == "last" and (place(c.surface) or ordinary(c))))]
+        plural_first(c) or c.parts[0]["part"] == "last" and (place(c.surface, voikko=False) or ordinary(c))))]

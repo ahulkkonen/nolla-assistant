@@ -631,6 +631,12 @@ hetu-invalid,no-pii :: Tuotteen sarjanumero {{230894-972H|!H|väärä tarkisteme
 street-suffix-raitio,street-suffix-silta,multi-entity :: Muutin osoitteesta {{Pitkäsilta 3|A}} osoitteeseen {{Pasilanraitio 11 B 4|A}}.
 street-suffix-puisto,inessive :: Tavataan {{Koivupuistossa 7|A|Koivupuisto 7}} kello kuusi.
 lowercase,phone-typed,address-decoy,no-pii :: kävin {{koirapuistossa 3|!A|lukumäärä, ei osoite}} kertaa tällä viikolla
+# --- phase 36 PR D: a particle with an unknown surname, ALL-CAPS pairs, a district that Voikko knows (c582-c586)
+noble-name,three-part-name :: Kirjeen allekirjoitti {{Henrik Aleksander von Grönhagen|P|Henrik Aleksander von Grönhagen||aatelisnimi, sukunimi ei DVV:ssä}} Turussa.
+all-caps,surname-comma-first,three-part-name :: HAKEMUS: {{VIRTANEN, SARI ANNELI|P|Sari Anneli Virtanen||isot kirjaimet}}
+all-caps :: Lähettäjä: {{MIKKO LAHTINEN|P|Mikko Lahtinen||isot kirjaimet}}, Helsinki
+all-caps,no-pii :: OSIO C — {{UUSI OSOITE|!P|otsikko isoin kirjaimin, ei henkilö}}
+no-pii,place-vs-surname :: Kävin {{Pasilan|!P|kaupunginosa, ei sukunimi}} poliisiasemalla hakemassa passin.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -710,7 +716,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 581, len(recs)
+    assert len(recs) == 586, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")
