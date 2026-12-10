@@ -151,7 +151,7 @@ Files:
 
 Rules of the run:
 
-- Each model container runs with `--network none`, `--memory 7g`, a read-only file system and the user ID of the
+- Each model container runs with `--network none`, `--memory 5g --memory-swap 5g`, a read-only file system and the user ID of the
   person who starts `run.sh`. The models load only from `/models`. The output directory keeps mode 700.
 - `pseudo-svc` runs on a new internal Docker network that has no gateway. `run.sh` removes the network at the end.
 - The models run one at a time on the CPU, at their default settings.
@@ -185,6 +185,12 @@ The build needs about 30 GB of free Docker disk, because Docker keeps the build 
 cache, a second build takes seconds. If a model container fails, `run.sh` writes the exit code into the results file
 and continues with the next detector. Exit code 137 means that Docker stopped the container for lack of memory. Stop
 other containers, then run that model again with `--models`.
+
+`openai` needs the most memory. On the longest sample record (1,849 tokens, one window of the default 4,096 tokens),
+the container used 4.49 GiB at its peak: 3.36 GiB after the model load and up to 4.33 GiB of anonymous memory in the
+forward pass. The limit of 5 GiB stops the container before the Docker VM runs out of memory. The Docker VM must
+have about 5 GB free when `openai` starts. If another container uses that memory, the VM stops the model container
+with exit code 137, also below the 5 GiB limit.
 
 To change a pin:
 

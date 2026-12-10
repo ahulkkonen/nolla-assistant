@@ -43,7 +43,7 @@ compare() {
 for m in $models; do
   echo "== $m"
   start=$SECONDS
-  if compare --network none --memory 7g pa-pii-compare:dev \
+  if compare --network none --memory 5g --memory-swap 5g pa-pii-compare:dev \
     python -I detect.py --model "$m" --data /data --split "$split" --out "/out/$m.jsonl"; then
     times="$times $m=$((SECONDS - start))"
     compare --network none pa-pii-compare:dev python -I ../redact.py --split "$split" --cache /data \
