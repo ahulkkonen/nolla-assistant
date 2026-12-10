@@ -1,0 +1,10 @@
+torch==2.15.0
+transformers==5.25.1
+gliner2[local]==2.2.0
+tiktoken
+safetensors
+numpy
+huggingface_hub
+packaging
+setuptools
+wheel

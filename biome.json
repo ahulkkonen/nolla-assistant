@@ -14,6 +14,7 @@
       "!**/playwright-report",
       "!**/test-results",
       "!tests/pii/last-run.json",
+      "!tests/pii/compare/results",
       "!services/pseudo-svc/data",
       "!**/.claude/worktrees",
       "!**/models/Xenova"

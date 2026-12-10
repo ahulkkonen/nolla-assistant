@@ -1,0 +1,104 @@
+[
+  {
+    "name": "gliner2",
+    "repo": "fastino/gliner2-privacy-filter-PII-multi",
+    "revision": "1cb4166094dc58fa8d836429f060d6c95f62b495",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "config.json",
+        "sha256": "164f17362bcf9d114067d3465e7374bfdd79ce6b605acb745de5a49dabb9595c"
+      },
+      {
+        "path": "encoder_config/config.json",
+        "sha256": "f27dd63cc43a248d2566f0b6ad7a115db353676ce0561dcbca45bac766464c1a"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "sha256": "233beed1f1095cccfc7907cde31a8d90a0c6aa4fdfaf6493f8e55fd162e81ae6"
+      },
+      {
+        "path": "tokenizer.json",
+        "sha256": "f6df10ec83bea993035b2dd7c39345a3d4fcf23421c2adb6cb4ffc1e6d1bc4b5"
+      },
+      {
+        "path": "model.safetensors",
+        "sha256": "0280f6f39f6012da50b6640bad438d9b7e763a1b0102094115d1b710c4dd79b6"
+      }
+    ]
+  },
+  {
+    "name": "openai",
+    "repo": "openai/privacy-filter",
+    "revision": "7ffa9a043d54d1be65afb281eddf0ffbe629385b",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "original/config.json",
+        "sha256": "048a20604a3622de208d30df57cd5424bb583639b9ba20ddd7da593d3f89a248"
+      },
+      {
+        "path": "original/viterbi_calibration.json",
+        "sha256": "bbc8611ef08a55ed72d64856cbbbb9a91db8dfa881f0a92e2afbad6e4bbc775a"
+      },
+      {
+        "path": "original/model.safetensors",
+        "sha256": "9c262cbe68a0c8a50590a648ef8341a2b7d3be1fa11dfb79893fe0b03ce57b5c"
+      }
+    ]
+  },
+  {
+    "name": "bardsai",
+    "repo": "bardsai/eu-pii-anonimization-multilang-v3",
+    "revision": "091984b5fbce4c161abc4776ed0f4e3206e1b374",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "config.json",
+        "sha256": "9f34718817db63125b1dcd85b0b6923381ea7c443802675e81dd163d1f12b06c"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "sha256": "02055b886266b1a475bc324da83e273fe96e4974002f9d970f26e94aa73e5885"
+      },
+      {
+        "path": "tokenizer.json",
+        "sha256": "609d8f4c067cd3950f88594c5a802616cea245823836ef5848ee4fc40aab5b6f"
+      },
+      {
+        "path": "pii_detector.py",
+        "sha256": "2f00dc3c31bf78a32ec729905d57b8513c7d02d5758b8992a351e7c4d0a109fa"
+      },
+      {
+        "path": "model.safetensors",
+        "sha256": "cf02c106f39889d85638be4a3c0024628a9cf5e5a979986b54af26c485631294"
+      }
+    ]
+  },
+  {
+    "name": "opf",
+    "repo": "github.com/openai/privacy-filter",
+    "revision": "f7f00ca7fb869683eb732c010299d901457f19c3",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "opf.tar.gz",
+        "url": "https://codeload.github.com/openai/privacy-filter/tar.gz/f7f00ca7fb869683eb732c010299d901457f19c3",
+        "sha256": "c79c613e3600bfee1357fb37528d439e703484f590552ffe9ef79a8050ccbe39"
+      }
+    ]
+  },
+  {
+    "name": "tiktoken",
+    "repo": "openaipublic.blob.core.windows.net/encodings",
+    "revision": "o200k_base",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "fb374d419588a4632f3f557e76b4b70aebbca790",
+        "url": "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+        "sha256": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
+      }
+    ]
+  }
+]

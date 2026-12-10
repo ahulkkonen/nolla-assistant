@@ -14,6 +14,7 @@ All names are synthetic combinations of common Finnish first names and surnames.
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
 | `last-run.json` | The result of the last full run (2026-12-10, all 576 lines). The root `README.md` links to it. |
 | `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
+| `compare/` | Compares `pseudo-svc` with three open PII models on REDACT. See "Comparison" below. |
 
 Commands:
 
@@ -119,3 +120,83 @@ Scoring:
 
 The report has no thresholds and the script always exits 0 after a run.
 
+
+## Comparison
+
+`tests/pii/compare/` compares `pseudo-svc` with three open PII models on the same REDACT records. `redact.py` scores
+all of them with the same code. The run is manual. CI does not run it.
+
+| Detector | Pin | Licence |
+|---|---|---|
+| `pseudo-svc`, vault modes `per-record` and `shared` | this repository | MIT |
+| `gliner2`: `fastino/gliner2-privacy-filter-PII-multi`, all 42 labels of its card, threshold 0.5 | `1cb4166` | Apache-2.0 |
+| `openai`: `openai/privacy-filter`, decoded with `opf` (`github.com/openai/privacy-filter` at `f7f00ca`) | `7ffa9a0` | Apache-2.0 |
+| `bardsai`: `bardsai/eu-pii-anonimization-multilang-v3`, decoded with its `pii_detector.py` | `091984b` | Apache-2.0 |
+
+Only `bardsai` lists Finnish. `gliner2` lists seven other European languages. OpenAI says "primarily English".
+
+`pii_detector.py` of `bardsai` is code. The image runs it to decode the model output. `models.json` pins it by
+SHA-256 at the revision above. It was read on 2026-12-10: it imports only `re`, `torch` and `transformers`.
+
+Files:
+
+| File | Purpose |
+|---|---|
+| `requirements.in`, `requirements.lock` | The Python packages. The lock has a SHA-256 for every package. |
+| `models.json` | Each model file, the `opf` tarball and the `tiktoken` encoding file, with the revision and the SHA-256. |
+| `fetch.py` | Downloads the files of `models.json` at build time. A SHA-256 mismatch stops the build. |
+| `Dockerfile` | The image `pa-pii-compare:dev`: the locked packages, the models in `/models`, `redact.py` and `detect.py`. |
+| `detect.py` | Runs one model on the records and writes a `--preds` file with UTF-16 offsets. |
+| `run.sh` | Builds the images, runs all detectors, scores them and writes `results/<date>-<split>.json`. |
+
+Rules of the run:
+
+- Each model container runs with `--network none`, `--memory 7g`, a read-only file system and the user ID of the
+  person who starts `run.sh`. The models load only from `/models`. The output directory keeps mode 700.
+- `pseudo-svc` runs on a new internal Docker network that has no gateway. `run.sh` removes the network at the end.
+- The models run one at a time on the CPU, at their default settings.
+- `gliner2` reads long texts with `extract_entities_long`, the chunked reader of the `gliner2` package, at its
+  default chunk size.
+- `opf` can change the text when the tokenizer round trip is not exact. Then `detect.py` writes no spans for the
+  record and the results file lists its index in `failed_records`. A failed record has no spans, so each of its
+  entities counts as a leak.
+- `detect.py` checks the offsets of each span. It compares the text at the mapped offsets with the span text of the
+  model. `span_text_mismatches` in the results file gives the number of spans that do not agree. A correct run has 0.
+- `detect_seconds` is the wall time of the detection step in whole seconds. For a model, the step is the
+  `detect.py` container: container start, model load and all records. For `pseudo-svc`, the step is the `redact.py`
+  container that sends the records to the running sidecar. The sidecar start is not in the time.
+- `revision` gives the model commit, or for `pseudo-svc` the commit of this repository. `dirty: true` tells that the
+  working tree had changes that were not committed.
+- A run writes `results/<date>-<split>.json`. If the file exists, the run replaces only the rows of the detectors
+  that it ran. Thus a run with `--models` keeps the other rows.
+- The results file holds only numbers. The full reports with the misses stay in the temporary directory that `run.sh`
+  prints, because the REDACT Dataset Terms apply to the text.
+
+Commands:
+
+```sh
+python3 -I tests/pii/compare/detect.py --self-test     # offsets and failed records; no model
+tests/pii/compare/run.sh                                # locked split, 40 records
+tests/pii/compare/run.sh --split full                   # 537 records
+tests/pii/compare/run.sh --no-build --models openai     # one model, with the images of an earlier run
+```
+
+The build needs about 30 GB of free Docker disk, because Docker keeps the build cache next to the image. With the
+cache, a second build takes seconds. If a model container fails, `run.sh` writes the exit code into the results file
+and continues with the next detector. Exit code 137 means that Docker stopped the container for lack of memory. Stop
+other containers, then run that model again with `--models`.
+
+To change a pin:
+
+1. Choose a revision or a version that is at least 7 days old.
+2. For a model, change the revision in `models.json`. Download each file of the revision and put its SHA-256 in
+   `models.json` (`shasum -a 256 <file>`).
+3. For a package, change `requirements.in` and make the lock again with a new cut-off:
+
+   ```sh
+   cd tests/pii/compare
+   uv pip compile requirements.in --universal --python-version 3.12 \
+     --exclude-newer 2026-12-03T00:00:00Z --generate-hashes -o requirements.lock
+   ```
+
+4. Run `run.sh --split full` and add the new results file. Keep the old results files.
