@@ -230,3 +230,10 @@ async def test_dismissed_lower_case_hit_keeps_the_surname(client):
     assert m["spans"] == [] and (await client.get("/vault/entities", params=U)).json()["pending"] == []
     m = await post(client, "/mask", {"session_id": "s3", "text": "Soitin eilen Hämäläiselle."})
     assert [s["real_form"] for s in m["spans"]] == ["Hämäläiselle"] and "Hämäläiselle" not in m["masked"]
+
+
+async def test_seeded_name_is_never_dropped_in_lower_case(client):
+    # phase-36: a value the owner added (vault.add -> /vault/seed) masks also as a lone lower-case word
+    (eid,) = (await post(client, "/vault/seed", {"entities": [{"canonical": "Pirkkis", "kind": "PERSON"}]}))["ids"]
+    m = await post(client, "/mask", {"session_id": "s", "text": "Eilen pirkkis soitti."})
+    assert [(s["real_form"], s["entity_id"]) for s in m["spans"]] == [("pirkkis", eid)]

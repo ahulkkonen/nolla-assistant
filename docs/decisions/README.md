@@ -41,4 +41,5 @@ The build plan is `docs/plan.md`. Section numbers in records refer to it.
 - `phase-33-recall.md`: detection recall: lower-case streets with a house number mid-phrase, a first name with an inflected surname that has a place reading, nicknames through the vault, the corpus gate at the measured floor.
 - `phase-34-vault-add.md`: a lone lower-case form of a frequent `-nen` surname goes to the pending lane, the `vault.add` message and the add form on the vault screen.
 - `phase-35-security-fixes.md`: four audit follow-ups: a URL from an attachment asks before `fetch_url`, the `Origin` check on non-GET routes, the 90-day session cap, the export file with AES-256-GCM and its decrypt script.
+- `phase-36-redact-fixes.md`: fixes from the REDACT evaluation: a lone lower-case vault hit must be a name, no glued names at creation, pending entities stay pending, dates in brackets and day ranges are no phones.
 - `../threat-model.md`: the threat-model note of plan §14 (assets, trust boundaries, attackers, controls, residual risks). It lives outside this folder because it is not a decision record.

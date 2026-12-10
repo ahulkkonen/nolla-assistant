@@ -122,6 +122,7 @@ def _sentence_start(text: str, start: int) -> bool:
 STOP = frozenset("""The A An My Your Our His Her Its This That These Those Can Could Will Would Please Hi Hello
 Dear Thanks Meeting Reminder Deadline Shipping Recipient Summarise Forwarding Notes I We You He She They It Is
 Minä Sinä Hän Me Te He Se Ne Tämä Tuo Nämä Missä Mikä Kuka Ja Tai Mutta Kun Jos Että Onko Oliko""".split())
+CO_FORMS = frozenset("Oy Oyj Ab Ky Tmi Ry Ltd Inc Gmbh".split())
 COMMON_CLASSES = {"nimisana", "laatusana", "nimisana_laatusana", "teonsana", "seikkasana", "asemosana",
                   "suhdesana", "sidesana", "kieltosana", "huudahdussana", "lukusana"}
 COMMON_NAME_COUNT = 2000
@@ -175,7 +176,8 @@ def readings(word: str) -> frozenset[str]:
 LOWER_RE = re.compile(r"(?<![\w-])[a-zåäö][a-zåäöéü]{2,}(?:-[a-zåäö][a-zåäöéü]+)?(?![\w-])")
 # lower-case chat words that are also DVV names: English words, abbreviations and a conjunction.
 # A lower-case first name equal to one of these words is not detected, by choice.
-LOWER_STOP = frozenset("max min jan may mark will eli dan ron rose hope grace faith tom kim kai mutta from said and can with".split())
+LOWER_STOP = frozenset("max min jan may mark will eli dan ron rose hope grace faith tom kim kai mutta from said and can with "
+                       "the per post unit lon lang store".split())
 
 
 def cap(word: str) -> str:
@@ -302,6 +304,14 @@ def _particles() -> dict[str, list[str]]:
     return out
 
 
+@lru_cache(maxsize=1)
+def _nick_formal() -> dict[str, str]:
+    """Nickname -> the first formal name that nicknames.tsv lists it for: Veke -> Veikko."""
+    from ..surrogate import nicknames
+
+    return {n: name for name, nicks in reversed(nicknames().items()) for n in nicks}
+
+
 def _particle_name(text: str, m) -> tuple[int, int, str] | None:
     """'Carl von Hertzenin' after the first name m: (start, end, lemma) of the inflected surname after the particle
     (Hertzenin -> Hertzen); the particle itself stays in the text, unmasked."""
@@ -356,6 +366,7 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     singles = []
     while i < len(info):
         m, first, last = info[i]
+        w = m.group(0)
         nxt = info[i + 1] if i + 1 < len(info) else None
         adjacent = nxt and text[m.end():nxt[0].start()] == " "
         noble = _particle_name(text, m) if first else None
@@ -367,20 +378,23 @@ def detect(text: str, ctx=None) -> list[Candidate]:
             full_firsts.add(first)
             i += 2 if nxt and nxt[0].start() == start else 1
             continue
-        # full name: first name followed by a surname or a capitalised word that is not a place
+        # full name: a nominative first name followed by a surname or a capitalised word that is not a place or Oy
         # An unknown capitalised word counts as the surname only when the first name is no ordinary word at a
         # sentence start: Voikko reads "Milloin" as a form of Milla, so "Milloin Satamarahdin sopimus" is no person.
-        if first and adjacent and (nxt[2] or not nxt[1] or nxt[0].group(0).endswith("nen")) \
+        # A nickname counts as the first name only before a known surname: Veke Virtanen is Veikko Virtanen.
+        given = (first if w in names()["first"] else None) or (_nick_formal().get(w) if nxt and nxt[2] else None)
+        if given and adjacent and nxt[0].group(0) not in CO_FORMS \
+                and (nxt[2] or not nxt[1] or nxt[0].group(0).endswith("nen")) \
                 and not (not nxt[2] and (place(nxt[0].group(0))
                                          or (_sentence_start(text, m.start()) and common_word(w)))):
             n2 = nxt[0]
             last_lemma = nxt[2] or (lemmas(n2.group(0))[0][0] if lemmas(n2.group(0)) else n2.group(0))
             score = 0.95 if nxt[2] else 0.75
-            parts = [dict(start=m.start(), end=m.end(), part="first", lemma=first),
+            parts = [dict(start=m.start(), end=m.end(), part="first", lemma=given),
                      dict(start=n2.start(), end=n2.end(), part="last", lemma=last_lemma)]
-            out.append(Candidate(m.start(), n2.end(), "PERSON", f"{first} {last_lemma}", "gazetteer", score,
+            out.append(Candidate(m.start(), n2.end(), "PERSON", f"{given} {last_lemma}", "gazetteer", score,
                                  text[m.start():n2.end()], parts))
-            full_firsts.add(first)
+            full_firsts.add(given)
             i += 2
             continue
         mixed = _lower_surname(text, m) if first and ctx is not None and ctx.lower else None
@@ -408,7 +422,7 @@ def detect(text: str, ctx=None) -> list[Candidate]:
                 continue
         common = common_word(w)
         score, part = 0.0, None
-        if first and first in full_firsts:
+        if first and first in full_firsts and not (common and w != first):
             score, part = 0.85, "first"  # "Marja Saari ... Marjan hinta"
         elif first and (titled or not start_pos):
             score, part = (0.9 if titled else 0.8), "first"

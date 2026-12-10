@@ -45,9 +45,14 @@ def test_phones():
     assert not kinds("Tilausnumero 4501 234 5678 ja arkistotunnus 0401-2025-117.")
 
 
-def test_dates_are_not_phones():
-    text = "Käynti 02.03.2024, loma 01.4.2024–05.4.2024, rokote 09/2023, muutto 01.06.19 ja 09.2023."
+@pytest.mark.parametrize("text", ["Käynti 02.03.2024.", "Loma 01.4.2024–05.4.2024.", "Rokote 09/2023.",
+                                  "Muutto 01.06.19.", "Muutto 09.2023.", "Rokote (09/2023).", "Jakso 06-12/2023.",
+                                  "Loma 1-15.3.2024."])
+def test_dates_are_not_phones(text):
     assert not [s for k, s in kinds(text) if k == "PHONE"]
+
+
+def test_area_codes_stay_phones():
     assert [s for k, s in kinds("Soita 09 310 4471 tai 02 123 4567.") if k == "PHONE"] == ["09 310 4471", "02 123 4567"]
 
 

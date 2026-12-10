@@ -644,3 +644,85 @@ def test_question_word_and_unknown_word_are_no_person(vault):
     assert spans == []
     _, spans = mask(vault, "Eilen Milla Satamarahdin soitti.")
     assert [s["real_form"] for s in spans] == ["Milla Satamarahdin"]
+
+
+# -- phase 36 (docs/decisions/phase-36-redact-fixes.md)
+
+@needs_lexicon
+def test_lower_case_lone_vault_part_must_be_a_name(vault):
+    mask(vault, "Maksutapa Visa Debit")  # Visa is a DVV first name in the nominative: the pair stays
+    S.get_or_create_entity(vault, U, "PERSON", "Liisa Timestamp")  # a wrong entity from an older vault
+    assert mask(vault, "kortti on debit, timestamp puuttuu")[1] == []
+    assert [s["real_form"] for s in mask(vault, "Kysy Timestamp.")[1]] == ["Timestamp"]  # capitalised stays
+    S.get_or_create_entity(vault, U, "PERSON", "Liisa Mäkinen")
+    assert [s["real_form"] for s in mask(vault, "soitin liisalle")[1]] == ["liisalle"]
+
+
+@needs_lexicon
+def test_no_glued_names_at_creation(vault):
+    for text, real in [("Huomenta Liisa!", ["Liisa"]), ("Antti\nSyntymäaika", ["Antti"]),
+                       ("Annoin avaimet Anna Lindströmille", ["Anna Lindströmille"])]:
+        assert [s["real_form"] for s in mask(vault, text)[1]] == real, text
+    for text in ["Rakennusliike Laine Oy", "Olen Suomen kansalainen"]:
+        assert not [s for s in mask(vault, text)[1] if " " in s["real_form"]], text
+
+
+@needs_lexicon
+def test_pending_entity_stays_pending_until_confirmed(vault):
+    for _ in range(2):
+        _, spans = mask(vault, "Per policy applies to all.")
+        assert [(s["real_form"], s["pending"]) for s in spans] == [("Per", True)]
+    assert spans[0]["detector"] == "vault"
+    (row,) = vault.pending_list(U)
+    vault.set_fields(U, row["entity_id"], confirmed=1)
+    vault.pending_set(U, row["id"], "confirmed")
+    _, spans = mask(vault, "Per policy applies to all.")
+    assert [(s["score"], s["pending"]) for s in spans] == [(1.0, False)]
+
+
+@needs_lexicon
+def test_lower_case_hit_of_a_pending_entity_is_dropped(vault):
+    assert [s["pending"] for s in mask(vault, "Per policy applies to all.")[1]] == [True]
+    assert mask(vault, "per kuukausi")[1] == []
+
+
+@needs_lexicon
+def test_lone_lower_case_rare_surname_by_text_case(vault):
+    from app.detect.gazetteer import MIN_SURNAME_COUNT
+
+    rare = next(n for n, c in gazetteer.names()["last"].items() if 5 <= c < MIN_SURNAME_COUNT and n.endswith("nen")
+                and n.isalpha() and not gazetteer.common_word(n) and n not in gazetteer.names()["first"])
+    S.get_or_create_entity(vault, U, "PERSON", f"Mikko {rare}")
+    # no capitals in the text: case says nothing, so any DVV lemma keeps the hit
+    assert [s["real_form"] for s in mask(vault, f"{rare.lower()} soitti eilen")[1]] == [rare.lower()]
+    # mixed case: a writer capitalises names, so a lower-case word needs a DVV name above the thresholds
+    assert mask(vault, f"Eilen {rare.lower()} soitti.")[1] == []
+
+
+@needs_lexicon
+def test_nickname_before_a_surname_and_lower_case_pair(vault):
+    _, spans = mask(vault, "Soitin eilen Veke Virtaselle.")
+    assert [s["real_form"] for s in spans] == ["Veke Virtaselle"]
+    assert vault.entity(U, spans[0]["entity_id"])["canonical"] == "Veikko Virtanen"
+    assert [s["real_form"] for s in mask(vault, "soitin eilen mikko virtaselle")[1]] == ["mikko virtaselle"]
+
+
+class _Span:
+    def __init__(self, text, surface):
+        self.start = text.index(surface)
+        self.end, self.score = self.start + len(surface), 0.85
+
+
+@needs_lexicon
+def test_ner_span_per_line_and_edge_words(monkeypatch):
+    from app.detect import ner
+
+    class Engine:
+        def analyze(self, text, language, entities):
+            return [_Span(text, s) for s in spans]
+
+    monkeypatch.setattr(ner, "engine", lambda: Engine())
+    spans = ["Liisa\nVirtanen"]
+    assert [c.surface for c in ner.detect("Liisa\nVirtanen")] == ["Liisa", "Virtanen"]
+    spans = ["Hyvä Anna Kivi", "Tri. Anna Rantala"]
+    assert [c.surface for c in ner.detect("Hyvä Anna Kivi ja Tri. Anna Rantala!")] == ["Anna Kivi", "Anna Rantala"]

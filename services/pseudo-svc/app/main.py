@@ -176,6 +176,8 @@ def seed(req: m.SeedReq):
     if errors:
         raise HTTPException(422, errors)
     ids = [S.get_or_create_entity(vault(), req.user_id, e.kind, c)["id"] for e, c in zip(req.entities, canon)]
+    for i in ids:  # the owner named these values: never pending, never dropped as a lone lower-case word
+        vault().set_fields(req.user_id, i, confirmed=1)
     log.info("seed count=%d", len(ids))
     return {"ok": True, "ids": ids}
 

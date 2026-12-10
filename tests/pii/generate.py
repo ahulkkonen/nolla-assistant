@@ -609,6 +609,13 @@ mixed-case,phone-typed,first-name-only,place-vs-surname :: {{Mika|P|Mika||etunim
 lowercase,phone-typed,adjective-vs-surname,no-pii :: ostin {{punaista|!P|adjektiivi, ei sukunimi}} lankaa kaksi kerää
 lowercase,phone-typed,adjective-vs-surname,no-pii :: tehdään {{suomalaista|!P|adjektiivi, Suomalainen alle 5 000 haltijaa}} ruokaa juhliin
 lowercase,phone-typed,adjective-vs-surname,no-pii :: koira tuli tosi {{iloiseksi|!P|adjektiivi, ei sukunimi}} kun pääsi ulos
+# --- phase 36: glued names, ordinary words that are name forms, a date in brackets (c563-c568)
+no-pii,company-form :: Rakennusliike {{Halla Oy|!P|yritys, ei henkilö}} korjasi katon viime kesänä.
+no-pii,sentence-initial-common-noun :: {{Olen|!P|verbi, ei etunimi}} Suomen kansalainen ja asun Tampereella.
+no-pii,english-mixed :: Maksutapa: {{Visa Debit|!P|korttityyppi, ei henkilö}}, eräpäivä ensi kuussa.
+allative,inflected,sentence-initial-common-noun :: {{Annoin|!P|verbi, ei etunimen monikko}} avaimet {{Anna Lindströmille|P|Anna Lindström||allatiivi}}, koska hän lähtee aamulla.
+first-name-only,greeting :: Huomenta {{Liisa|P|Liisa||etunimi tervehdyksen jälkeen}}! Ehditkö katsoa viestini?
+no-pii,date-vs-phone :: Rokote ({{09/2023|!T|kuukausi ja vuosi, ei puhelinnumero}}) on voimassa, varaa uusi aika.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -688,7 +695,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 562, len(recs)
+    assert len(recs) == 568, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")

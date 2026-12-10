@@ -22,7 +22,9 @@ FILE_EXT = frozenset("png jpg jpeg gif svg webp heic bmp tif tiff pdf txt json c
 EMAIL_SUFFIX = re.compile(r":[a-zåäö]{1,5}(?!\w)")
 EMAIL_CASES = ("NOM", "GEN", "PAR", "ESS", "TRA", "INE", "ELA", "ILL", "ADE", "ABL", "ALL")
 WINDOW = 200  # context lookups read at most this many characters around a match
-DATE_RE = re.compile(r"(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{4}|\d{2})?|(?:0?[1-9]|1[0-2])[./]\d{4}")
+DATE_RE = re.compile(r"(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{4}|\d{2})?|(?:0?[1-9]|1[0-2])[./]\d{4}"
+                     r"|(?:0?[1-9]|[12]\d|3[01])-(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./]\d{4}"
+                     r"|(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])[./]\d{4}")
 PLATE_RE = re.compile(r"\b(?:[A-ZÅÄÖ]{2,3}-[1-9]\d{0,2}|ÅL-\d{1,5})(?![\w-])")
 PLATE_CTX = re.compile(r"\b(auto|rekisteri|rekkari|pysäk|kilpi|kilve|kilv|ajoneuvo)", re.I)
 
@@ -233,8 +235,8 @@ def detect(text: str, ctx=None) -> list[Candidate]:
         raw = m.raw_string
         if re.search(r"\d[.,]?$", text[max(0, m.start - 2):m.start]):
             continue  # the tail of a decimal or a longer number: "total": 0.0107338
-        if DATE_RE.fullmatch(raw):
-            continue  # 02.03.2024, 09/2023: a date, not an area code
+        if DATE_RE.fullmatch(raw.lstrip("(")):
+            continue  # 02.03.2024, (09/2023, 06-12/2023: a date, not an area code
         if raw.lstrip("(").startswith(("+", "00", "0")) and (raw.count("-") < 2 or raw.startswith("+")):
             canon = phonenumbers.format_number(m.number, phonenumbers.PhoneNumberFormat.E164)
             out.append(Candidate(m.start, m.end, "PHONE", canon, "codes", 1.0, raw))

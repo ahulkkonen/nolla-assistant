@@ -2,13 +2,23 @@
 
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 from . import Candidate, trie_pattern
-from .gazetteer import _sentence_start, common_word, place, plain_word
+from .gazetteer import (LOWER_STOP, MIN_FIRST_COUNT, MIN_SURNAME_COUNT, _count, _sentence_start, cap, common_word,
+                        lemmas, place, plain_word)
 
 NAMES = ("PERSON", "SELF")
 MAX_FORM = 256  # longer stored forms are never matched (bounds the trie)
 compiles = 0  # full-vault matcher compiles (tests assert how many a request costs)
+
+
+@lru_cache(maxsize=1)
+def _nick_forms() -> frozenset[str]:
+    """Lower-case forms of the nicknames in nicknames.tsv (veke, vekelle): names that the DVV lists lack."""
+    from ..surrogate import name_rows, nicknames
+
+    return frozenset(f.lower() for f, _, _ in name_rows([("first", n) for ns in nicknames().values() for n in ns]))
 
 
 def _compile(table):
@@ -116,6 +126,7 @@ def detect(text: str, ctx) -> list[Candidate]:
         opts = sorted(opts, key=lambda o: (o[0] in near, recent.get(o[0], 0), o[0]), reverse=True)
         eid, part, analysis, kind = opts[0]
         hits.append((m, eid, part, analysis, kind))
+    pending = {r["entity_id"] for r in ctx.vault.pending_list(ctx.user_id) if r["reason"] == "uncertain"} if hits else set()
     out: list[Candidate] = []
     for m, eid, part, analysis, kind in hits:
         prev = out[-1] if out else None
@@ -125,15 +136,29 @@ def detect(text: str, ctx) -> list[Candidate]:
             prev.end, prev.surface = m.end(), text[prev.start:m.end()]
             continue
         parts = [dict(start=m.start(), end=m.end(), part=part, case=analysis)]
-        out.append(Candidate(m.start(), m.end(), kind, "", "vault", 1.0, m.group(0), parts, eid))
+        out.append(Candidate(m.start(), m.end(), kind, "", "vault", 0.5 if eid in pending else 1.0, m.group(0), parts, eid))
     # a lone surname that is also a place or, at sentence start, an ordinary word: Lahden kautta, Koski kuohui.
     # -nen surnames stay: their common-noun twin (virtanen, a small stream) is rare in running text.
     def ordinary(c) -> bool:
         lemma = ctx.vault.entity(ctx.user_id, c.entity_id)["canonical"].split()[-1]
         return not lemma.endswith("nen") and _sentence_start(text, c.start) and common_word(c.surface)
 
-    def lone_lower(c) -> bool:  # "laine", "koski": a lower-case lone part that is an ordinary word
-        return c.surface.islower() and len(c.parts) == 1 and common_word(c.surface)
+    caseless = text == text.lower()  # no capitals anywhere: case says nothing about a name
 
-    return [c for c in out if not (lone_lower(c) or c.kind == "PERSON" and len(c.parts) == 1 and c.parts[0]["part"] == "last"
-                                   and (place(c.surface) or ordinary(c)))]
+    def lone_lower(c) -> bool:  # "laine", "koski": a lower-case lone part that is an ordinary word or no name ("timestamp")
+        w = c.surface
+        if not (w.islower() and len(c.parts) == 1) or ctx.vault.entity(ctx.user_id, c.entity_id)["confirmed"]:
+            return False
+        if common_word(w) or w in LOWER_STOP or c.entity_id in pending:
+            return True
+        named = any(caseless or _count(l, k) >= (MIN_FIRST_COUNT if k == "first" else MIN_SURNAME_COUNT)
+                    for l, k in lemmas(cap(w)))
+        return not named and w not in _nick_forms()
+
+    def plural_first(c) -> bool:  # "Annoin avaimet": a plural first-name form that is an ordinary word, at sentence start
+        p = c.parts[0]
+        return p["part"] == "first" and (p["case"] or "").startswith("PL_") and _sentence_start(text, c.start) \
+            and common_word(c.surface)
+
+    return [c for c in out if not (lone_lower(c) or c.kind == "PERSON" and len(c.parts) == 1 and (
+        plural_first(c) or c.parts[0]["part"] == "last" and (place(c.surface) or ordinary(c))))]

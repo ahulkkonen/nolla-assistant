@@ -51,11 +51,25 @@ def plausible(span: str, at_start: bool = False) -> bool:
 def detect(text: str, ctx=None) -> list[Candidate]:
     if not engine():
         return []
-    from .gazetteer import _sentence_start
+    from .gazetteer import STOP, TITLES, _sentence_start, common_word, lemmas
+
+    def edge(tok: str) -> bool:
+        """A title, a stop word or an ordinary word that is no name at a span edge: Huomenta Liisa, The Board."""
+        w = tok.strip(".,:!?;")
+        return bool(TITLES.match(w)) or w in STOP or common_word(w) and not lemmas(w)
 
     out = []
     for r in engine().analyze(text=text, language="fi", entities=["PERSON"]):
-        s = text[r.start:r.end]
-        if plausible(s, _sentence_start(text, r.start)):
-            out.append(Candidate(r.start, r.end, "PERSON", s, "ner", float(r.score), s))
+        for line in re.finditer(r"[^\n]+", text[r.start:r.end]):
+            toks = list(re.finditer(r"\S+", line.group(0)))
+            while toks and edge(toks[0].group(0)):
+                toks.pop(0)
+            while toks and edge(toks[-1].group(0)):
+                toks.pop()
+            if not toks:
+                continue
+            start, end = r.start + line.start() + toks[0].start(), r.start + line.start() + toks[-1].end()
+            s = text[start:end]
+            if plausible(s, _sentence_start(text, start)):
+                out.append(Candidate(start, end, "PERSON", s, "ner", float(r.score), s))
     return out
