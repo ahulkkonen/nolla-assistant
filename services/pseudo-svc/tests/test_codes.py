@@ -45,6 +45,12 @@ def test_phones():
     assert not kinds("Tilausnumero 4501 234 5678 ja arkistotunnus 0401-2025-117.")
 
 
+def test_dates_are_not_phones():
+    text = "Käynti 02.03.2024, loma 01.4.2024–05.4.2024, rokote 09/2023, muutto 01.06.19 ja 09.2023."
+    assert not [s for k, s in kinds(text) if k == "PHONE"]
+    assert [s for k, s in kinds("Soita 09 310 4471 tai 02 123 4567.") if k == "PHONE"] == ["09 310 4471", "02 123 4567"]
+
+
 def test_plates_need_context():
     assert ("PLATE", "ABC-123") in kinds("Auton rekisterinumero on ABC-123.")
     assert ("PLATE", "ÅL-12345") in kinds("Ahvenanmaan kilpi ÅL-12345 näkyi.")
