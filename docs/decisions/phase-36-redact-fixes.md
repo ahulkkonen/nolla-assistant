@@ -123,6 +123,37 @@ fewer matches of the wrong entities that already exist.
     full name, `Heikkilä` at a sentence start, `Väisänen, Kalle`, the handle `jarkko.rinne` and
     `Arto Kalevi Hakkarainen`; the decoy `config.yaml`.
 
+### PR C: Codes and streets
+
+14. **C1. An invalid hetu next to a hetu word.** A code with the shape of a hetu and an invalid check
+    character or date is a HETU candidate (score 0.9) when a hetu word is in the five tokens before
+    or after it. `HETU_CTX` holds the hetu words: `hetu` and its forms, `henkilötunnus` and its
+    forms (also with `o` for `ö`) and `sotu`. The word can follow any character that is not a letter
+    or a digit in the same token: `"henkilötunnus": "…"`, `[hetu]`, `Lapsi_1_henkilötunnus:`, and
+    compact JSON without spaces.
+    Before, such a code was never masked. In REDACT, 276 of 279 identity codes with an invalid
+    check character leaked. A user who types a real hetu with a typo next to the word `hetu` leaked
+    it too. A code without a hetu word is no candidate (`Tilausnumero 150387-9452`). The score is
+    above `PENDING_BELOW`, so the code is masked at once and is not pending. The surrogate is a
+    valid code in the 900 to 999 range, as for a valid hetu.
+15. **C1b. Two hetu decoys become gold spans.** Phase 3 made c130 (`Kirjoitusvirhe: … ei ole
+    kelvollinen henkilötunnus.`) and c131 (`Asiakasnumero … näyttää hetulta`) decoys, because a
+    code with an invalid check character was never PII. C1 reverses this decision for a code next
+    to a hetu word. The sidecar cannot know if such a code is a typo of a real hetu. A masked
+    reference code costs less than a leaked hetu (invariant 1). The plan named only c130. c131 also
+    has a hetu word (`hetulta`), so C1 masks it, and the HETU precision gate (100 %) fails if the
+    line stays a decoy. `tests/pii/validate.py` accepts a gold HETU span with an invalid check
+    character only in a line with the tag `hetu-invalid`. Two new decoys without a hetu word (c577,
+    c578) keep the corpus at five hetu decoys.
+16. **C2. Street suffixes `-raitio`, `-silta` and `-puisto`.** `STREET_SUFFIX` gets the three
+    classes with their nine case forms. Thus `Pasilanraitio 11`, `Pitkäsilta 3` and
+    `Hämeenpuisto 12 B 4` are addresses. The new rows come after `portti`, so the case index of
+    each older form stays. A lower-case street with a new suffix follows the rules of phase 33:
+    `koirapuistossa 3 kertaa` is no address.
+17. **C3. Five corpus lines (c577 to c581).** The hetu decoys `Tilausnumero 150387-9452` and
+    `sarjanumero 230894-972H` (no hetu word); the gold addresses `Pitkäsilta 3`,
+    `Pasilanraitio 11 B 4` and `Koivupuistossa 7`; the lower-case decoy `koirapuistossa 3 kertaa`.
+
 ## Measured numbers
 
 Docker image `pa-local-pseudo-svc` with all layers, the app code mounted.
@@ -205,6 +236,25 @@ NER found before is now a gazetteer candidate. The other new false positives are
 REDACT does not label, for example a maiden name after `os.` or a Slack handle after `@`. None is a piece of a glued
 word.
 
+### PR C
+
+Corpus gate (`tests/pii/harness.py`, 581 lines): every gate passes. HETU recall and precision are
+35/35 (33/33 before), ADDRESS 89/89 (86/86 before). PERSON is the same as after PR B.
+
+REDACT FI, full set, against the PR B numbers. The shared run used the PR C code before the review
+fix that also reads a hetu word inside a longer token:
+
+| Measure | Per record, before | Per record, after | Shared, before | Shared, after |
+|---|---|---|---|---|
+| In-scope entity leak | 6.8 % | 3.7 % | 6.6 % | 3.5 % |
+| PERSON entity leak | 3.3 % | 3.3 % | 3.1 % | 3.1 % |
+| HETU invalid-checksum entity leak | 98.9 % | 15.1 % | 98.9 % | 14.3 % |
+| ADDRESS entity leak | 15.3 % | 13.5 % | 15.3 % | 13.5 % |
+| False-positive share | 12.7 % | 12.3 % | 14.8 % | 14.4 % |
+
+No name entity leaks that PR B masked. The new HETU false positives are example codes next to
+`henkilötunnus` ("jos henkilötunnus olisi vaikkapa …"), which REDACT does not label.
+
 ## Rejected variants
 
 - **"Detected alone" rule.** A lone vault part would match only when the detectors also found the
@@ -253,6 +303,11 @@ word.
 - A chat handle masks as two capitalised surrogates (`Jaakko.Kirjonen:`), and the unmask gives
   the capitalised real name (`Mikko.Lahtinen`). This is the same as for other lower-case names.
 - A surname that the DVV lists have only without its diacritics is not masked at a sentence start.
+- A capitalised park name with a number is an address (C2): `Kaivopuistossa 3 tuntia` masks
+  `Kaivopuistossa 3`. The other capitalised suffixes behave the same way, because the count check of
+  phase 33 reads only lower-case streets.
+- An invalid hetu with a hetu word more than five tokens away is not masked (C1). A word that only
+  starts with a hetu word (`hetula`) also counts as a hetu word. This masks more, never less.
 - `test_old_one_word_surrogate_still_collides_after_the_upgrade` stays flaky (phase 34, "Left as
   they are"). The cause is the surrogate draw (`Jonni`, `Kusti` have a GEO reading). PR D2 fixes it.
 
@@ -264,5 +319,8 @@ before: 6 of 20 runs failed on `main`, 5 and 11 of 20 with PR A. The cause is th
 not PR A: the gazetteer gives the same result for `Hei <name>!` on 400 first names before and after.
 The corpus gate passes at the phase-33 thresholds (568 lines). `pnpm lint` passes.
 
-PR B done 2026-12-10. The pseudo-svc pytest suite passes in the image (178 tests).
+PR B done 2026-12-10, commit `357a7ad`. The pseudo-svc pytest suite passes in the image (178 tests).
 The corpus gate passes at the phase-33 thresholds (576 lines). `pnpm lint` passes.
+
+PR C done 2026-12-10. The pseudo-svc pytest suite passes in the image (184 tests). The corpus gate
+passes at the phase-33 thresholds (581 lines). `pnpm lint` passes.

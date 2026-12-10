@@ -80,7 +80,8 @@ def load(path: Path = HERE / "corpus.jsonl") -> tuple[list[dict], list[str]]:
                 errors.append(f"{rid}: span {s.get('_surface')!r} lacks canonical or note")
             if s["kind"] == "PERSON" and not s.get("ref"):
                 errors.append(f"{rid}: PERSON span {s['_surface']!r} lacks ref")
-            if s["kind"] == "HETU" and not (hetu_valid(s["canonical"]) and s["canonical"] == s["_surface"].upper()):
+            shape_ok = hetu_valid(s["canonical"]) or "hetu-invalid" in r["tags"] and HETU_RE.match(s["canonical"])
+            if s["kind"] == "HETU" and not (shape_ok and s["canonical"] == s["_surface"].upper()):
                 errors.append(f"{rid}: invalid hetu span {s['_surface']}")
             if s["kind"] == "IBAN":
                 compact = re.sub(r"[\s-]", "", s["_surface"]).upper()
@@ -104,7 +105,7 @@ def composition(recs: list[dict]) -> list[str]:
     hetus = [s["canonical"] for s in spans if s["kind"] == "HETU"]
     fi = [s for s in spans if s["kind"] == "IBAN" and s["canonical"].startswith("FI")]
     need = {
-        "lines == 576": len(recs) == 576,
+        "lines == 581": len(recs) == 581,
         "oblique-name lines >= 60": sum(1 for r in recs if "inflected" in r["tags"] and any(s["kind"] == "PERSON" for s in r["spans"])) >= 60,
         "first-name-only >= 30": tags["first-name-only"] >= 30,
         "nickname >= 10": tags["nickname"] >= 10,

@@ -151,8 +151,8 @@ hetu-temporary :: Väliaikainen tunnus {{060355-929E|H}} löytyy potilastiedoist
 hetu-invalid :: Testissä käytin keksittyä tunnusta {{220450-998J|!H|väärä tarkistemerkki}}, eikä järjestelmä hyväksynyt sitä.
 hetu-invalid :: Lomakkeen esimerkkikentässä lukee {{271061-9714|!H|väärä tarkistemerkki}}.
 hetu-invalid :: Taulukossa on rivi {{100159-931J|!H|väärä tarkistemerkki}}, mutta tarkistemerkki ei täsmää.
-hetu-invalid :: Kirjoitusvirhe: {{180689-981A|!H|väärä tarkistemerkki}} ei ole kelvollinen henkilötunnus.
-hetu-invalid :: Asiakasnumero {{110394-981B|!H|väärä tarkistemerkki}} näyttää hetulta, mutta se on vain viitekoodi.
+hetu-invalid :: Kirjoitusvirhe: {{180689-981A|H|||väärä tarkistemerkki, hetu-sanan vieressä}} ei ole kelvollinen henkilötunnus.
+hetu-invalid :: Asiakasnumero {{110394-981B|H|||väärä tarkistemerkki, hetu-sanan vieressä}} näyttää hetulta, mutta se on vain viitekoodi.
 # --- IBAN
 iban-spaced :: Vuokran voi maksaa tilille {{FI19 1238 9078 6666 17|I}}, viestiksi asunnon numero.
 :: Tilinumeroni on {{FI0620960313721590|I}}, laita rahat sinne kun ehdit.
@@ -625,6 +625,12 @@ surname-comma-first :: Vastuuhenkilö: {{Väisänen, Kalle|P|Kalle Väisänen}},
 chat-handle,lowercase :: [10:42] {{jarkko.rinne|P|Jarkko Rinne}}: palaveri siirtyy huomiseen
 no-pii,file-name :: Muokkaa tiedostoa {{config.yaml|!P|tiedostonimi, ei henkilö}}: rivi 12 puuttuu.
 three-part-name :: Sopimuksen allekirjoitti {{Arto Kalevi Hakkarainen|P}} eilen illalla.
+# --- phase 36 PR C: an invalid hetu without a hetu word, street suffixes -raitio, -silta, -puisto (c577-c581)
+hetu-invalid,no-pii :: Tilausnumero {{150387-9452|!H|väärä tarkistemerkki, ei hetu-sanaa}} on matkalla varastolle.
+hetu-invalid,no-pii :: Tuotteen sarjanumero {{230894-972H|!H|väärä tarkistemerkki, ei hetu-sanaa}} löytyy laatikon kyljestä.
+street-suffix-raitio,street-suffix-silta,multi-entity :: Muutin osoitteesta {{Pitkäsilta 3|A}} osoitteeseen {{Pasilanraitio 11 B 4|A}}.
+street-suffix-puisto,inessive :: Tavataan {{Koivupuistossa 7|A|Koivupuisto 7}} kello kuusi.
+lowercase,phone-typed,address-decoy,no-pii :: kävin {{koirapuistossa 3|!A|lukumäärä, ei osoite}} kertaa tällä viikolla
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -704,7 +710,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 576, len(recs)
+    assert len(recs) == 581, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")

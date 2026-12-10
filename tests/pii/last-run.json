@@ -1,7 +1,7 @@
 {
-  "url": "http://127.0.0.1:18020",
+  "url": "http://127.0.0.1:18024",
   "seeded_via": "vault/seed",
-  "lines": 576,
+  "lines": 581,
   "person_mentions": {
     "vault_known": 149,
     "unseen": 287
@@ -9,8 +9,8 @@
   "unaligned": [],
   "recall": {
     "ADDRESS": {
-      "found": 86,
-      "total": 86,
+      "found": 89,
+      "total": 89,
       "recall": 1.0
     },
     "EMAIL": {
@@ -19,8 +19,8 @@
       "recall": 1.0
     },
     "HETU": {
-      "found": 33,
-      "total": 33,
+      "found": 35,
+      "total": 35,
       "recall": 1.0
     },
     "IBAN": {
@@ -49,8 +49,8 @@
       "recall": 1.0
     },
     "codes": {
-      "found": 106,
-      "total": 106,
+      "found": 108,
+      "total": 108,
       "recall": 1.0
     },
     "unseen_names": {
@@ -66,8 +66,8 @@
   },
   "precision_by_kind": {
     "ADDRESS": {
-      "tp": 86,
-      "predicted": 86,
+      "tp": 89,
+      "predicted": 89,
       "precision": 1.0
     },
     "EMAIL": {
@@ -76,8 +76,8 @@
       "precision": 1.0
     },
     "HETU": {
-      "tp": 33,
-      "predicted": 33,
+      "tp": 35,
+      "predicted": 35,
       "precision": 1.0
     },
     "IBAN": {
@@ -108,32 +108,32 @@
   },
   "by_detector": {
     "codes": {
-      "predicted": 285,
-      "tp": 285,
+      "predicted": 290,
+      "tp": 290,
       "precision": 1.0,
-      "gold_found_first": 285,
-      "recall_share": 0.3931
+      "gold_found_first": 290,
+      "recall_share": 0.3973
     },
     "gazetteer": {
       "predicted": 180,
       "tp": 179,
       "precision": 0.9944,
       "gold_found_first": 179,
-      "recall_share": 0.2469
+      "recall_share": 0.2452
     },
     "ner": {
       "predicted": 2,
       "tp": 2,
       "precision": 1.0,
       "gold_found_first": 2,
-      "recall_share": 0.0028
+      "recall_share": 0.0027
     },
     "vault": {
       "predicted": 256,
       "tp": 253,
       "precision": 0.9883,
       "gold_found_first": 253,
-      "recall_share": 0.349
+      "recall_share": 0.3466
     }
   },
   "thresholds": {

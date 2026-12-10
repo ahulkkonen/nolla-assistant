@@ -27,7 +27,19 @@ def test_hetu_invalid(code):
 
 
 def test_hetu_in_text_and_decoy():
-    assert kinds("Hetu 150387-9451 ja väärä 150387-9452.") == [("HETU", "150387-9451")]
+    assert kinds("Hetu 150387-9451 ja väärä 150387-9452.") == [("HETU", "150387-9451"), ("HETU", "150387-9452")]
+    assert kinds("Tilausnumero 150387-9452 on matkalla.") == []
+
+
+def test_invalid_hetu_next_to_a_hetu_word_scores_below_a_valid_one():
+    found = [(c.surface, c.score) for c in detect('{"henkilötunnus": "150387-9452"} ja sotu: 150387-9451')]
+    assert found == [("150387-9452", 0.9), ("150387-9451", 1.0)]
+
+
+@pytest.mark.parametrize("text", ['{"henkilötunnus": "150387-9452"}', "[hetu] 150387-9452",
+                                  '{"nimi":"Aino","henkilotunnus":"150387-9452"}', "Lapsi_1_henkilötunnus: 150387-9452"])
+def test_invalid_hetu_after_a_wrapped_or_glued_hetu_word(text):
+    assert kinds(text) == [("HETU", "150387-9452")]
 
 
 def test_iban():
@@ -127,6 +139,16 @@ def test_phase33_lowercase_street_with_a_house_number_mid_phrase():
     for decoy in ["takapihalla 3 lasta leikkii", "kauppatorilla 2 kojua myi mansikoita", "otin kahvia 2 kuppia",
                   "artistien 3 levyä soi", "mennään uimarannalle 2 tunniksi"]:
         assert found(decoy) == [], decoy
+
+
+def test_phase36_street_suffixes_raitio_silta_puisto():
+    from app.mask import Ctx
+
+    assert kinds("Toimisto on Pasilanraitio 11, ja varasto Pitkäsilta 3 B 2.") == [
+        ("ADDRESS", "Pasilanraitio 11"), ("ADDRESS", "Pitkäsilta 3 B 2")]
+    assert kinds("Tavataan Koivupuistossa 7.") == [("ADDRESS", "Koivupuistossa 7")]
+    for decoy in ["puisto 3 kertaa", "kävin koirapuistossa 3 kertaa viikolla"]:
+        assert not detect(decoy, Ctx(None, "u", lower=True)), decoy
 
 
 def test_phase12_suffix_classes_keep_their_case_index():

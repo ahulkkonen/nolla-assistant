@@ -12,7 +12,7 @@ Aleksi Hulkkonen with Claude Code · about 62 active hours
 *Nolla* is Finnish for zero. It replaces names, ID numbers, addresses and emails with realistic fake
 ones before any model sees a message. You see the real values on your screen. One proxy routes every
 model call to OpenRouter endpoints with zero data retention (ZDR). The system catches 99.5 % of
-names on 576 Finnish test texts.
+names on 581 Finnish test texts.
 
 ```sh
 pnpm install && pnpm --filter @nolla/web build
@@ -103,7 +103,7 @@ encrypted backups ([tour with proofs](docs/overview.md)).
 - A test runs a 10-turn conversation with tools and a restart
   ([`tests/masked-only`](tests/masked-only/src/masked-only.test.ts)). It then searches every session
   file, model request and server log for each real value.
-- Tests on 576 labelled Finnish texts catch 100 % of ID numbers, IBANs, phone numbers, emails and
+- Tests on 581 labelled Finnish texts catch 100 % of ID numbers, IBANs, phone numbers, emails and
   addresses. They catch 99.5 % of names with 99.1 % precision ([last run](tests/pii/last-run.json)).
 - Only the LiteLLM proxy holds the OpenRouter keys. A guard pins each route to a ZDR provider
   ([`zdr_guard.py`](infra/litellm/zdr_guard.py)).

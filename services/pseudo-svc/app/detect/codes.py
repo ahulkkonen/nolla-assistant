@@ -12,6 +12,7 @@ from . import Candidate
 HETU_CHECK = "0123456789ABCDEFHJKLMNPRSTUVWXY"
 CENTURY = {"+": 1800, **{c: 1900 for c in "-YXWVU"}, **{c: 2000 for c in "ABCDEF"}}
 HETU_RE = re.compile(r"(?<![\w-])(\d{6})([-+A-FU-Y])(\d{3})([0-9A-Y])(?![\w-])", re.I)
+HETU_CTX = re.compile(r"^.*?(?<![^\W_])(hetu|henkil[öo]tunnu|sotu)", re.I)
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){3,8}\b")
 BBAN_RE = re.compile(r"(?<![\w-])(\d{6}-\d{2,8}|\d{14})(?![\w-])")
 BBAN_CTX = re.compile(r"^(tilinumero|tili|iban|pankkitili)", re.I)
@@ -45,6 +46,9 @@ STREET_SUFFIX = {
     "kaarre": "kaarre kaarteen kaarretta kaarteella kaarteelta kaarteelle kaarteessa kaarteesta kaarteeseen",
     "piha": "piha pihan pihaa pihalla pihalta pihalle pihassa pihasta pihaan",
     "portti": "portti portin porttia portilla portilta portille portissa portista porttiin",
+    "raitio": "raitio raition raitiota raitiolla raitiolta raitiolle raitiossa raitiosta raitioon",
+    "silta": "silta sillan siltaa sillalla sillalta sillalle sillassa sillasta siltaan",
+    "puisto": "puisto puiston puistoa puistolla puistolta puistolle puistossa puistosta puistoon",
     **{sv: " ".join([sv] * 9) for sv in ("vägen", "gatan", "gränden", "stigen", "backen", "torget")},
 }
 SWEDISH = frozenset(c for c, forms in STREET_SUFFIX.items() if len(set(forms.split())) == 1)
@@ -217,6 +221,8 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     for m in HETU_RE.finditer(text):
         if hetu_valid(m.group(0)):
             out.append(_cand(m, "HETU", m.group(0).upper()))
+        elif _near(text, m.start(), m.end(), HETU_CTX):
+            out.append(_cand(m, "HETU", m.group(0).upper(), 0.9))
     for m in IBAN_RE.finditer(text):
         groups = m.group(0).split(" ")
         while groups:  # the regex may swallow a trailing word or number; drop groups until the checksum holds
