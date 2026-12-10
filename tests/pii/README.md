@@ -13,6 +13,7 @@ All names are synthetic combinations of common Finnish first names and surnames.
 | `vault-seed.json` | The 15 people that the harness registers in the vault before a run. |
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
 | `last-run.json` | The result of the last full run (2026-11-02, all 562 lines). The root `README.md` links to it. |
+| `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
 
 Commands:
 
@@ -65,3 +66,33 @@ Thresholds (phase-12 gate, `docs/decisions/phase-12-pseudo.md`, raised in `docs/
 | `precision <kind>` | precision of each predicted kind `EMAIL`, `ADDRESS`, `POSTCODE_CITY`, `HETU`, `IBAN`, `PHONE` | 100 % |
 
 The report also gives recall for `vault_known_names` (`PERSON` spans whose `ref` is in `vault-seed.json`) and `unseen_names` (all other `PERSON` spans), and recall and precision for `PLATE`, without a threshold. Plates without a context word are expected misses (plan §6, layer 1).
+
+## REDACT
+
+REDACT is a synthetic multilingual PII benchmark from a third party (https://github.com/guneeshvats/REDACT-PII-Benchmark).
+Its Finnish part has 40 records in the locked split and 537 records in the full set. The texts are tickets, records,
+emails and logs, often with English mixed in. `redact.py` downloads the data at run time, checks the SHA-256 against
+the pinned commit and keeps it in `--cache` (default `~/.cache/nolla-redact`). Do not commit the data: the REDACT
+Dataset Terms apply to it.
+
+```sh
+python3 -I tests/pii/redact.py --dry-run                                   # download, check, self-test
+PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py           # locked split, 40 records
+PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full
+```
+
+Scoring:
+
+1. Only entities with `disclosed: true` are targets. Gold spans whose offsets do not match their string are skipped
+   and counted.
+2. An entity leaks when one of its letters or digits is not inside a predicted span. Spaces and punctuation do not
+   count. The report gives the entity leak and the character leak per group.
+3. "in scope" holds the types that `pseudo-svc` masks: names, `National_Identification_Number`, phones, emails and
+   addresses. For an address, the city after the postcode is not a target, as in the corpus rule above.
+4. `HETU` is split by checksum. Most REDACT identity codes have an invalid checksum, and the sidecar masks only
+   valid ones.
+5. A predicted span that overlaps no gold entity counts as a false positive. REDACT does not label every PII value
+   (for example, company addresses), so read the list before you call a span a false positive.
+
+The report has no thresholds and the script always exits 0 after a run.
+

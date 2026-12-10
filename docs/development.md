@@ -60,6 +60,7 @@ to `.githooks`; the pre-commit hook runs Biome on the staged files.
 | `pnpm test:sandbox` | Broker and skill-runner containers | Docker |
 | `scripts/restore-drill.sh` | Backup and restore on a local S3 stand-in | Docker, Node |
 | `python3 -I tests/pii/harness.py` | Recall and precision on the Finnish corpus | A running `pseudo-svc` |
+| `python3 -I tests/pii/redact.py` | Leak rates on the Finnish part of the REDACT benchmark | A running `pseudo-svc`, network for the first download |
 | `pytest` in `services/pseudo-svc` | Sidecar unit tests | Python 3.12 |
 
 Playwright needs Chromium. Install it once:
