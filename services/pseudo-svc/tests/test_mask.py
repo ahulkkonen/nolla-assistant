@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 import pytest
 from conftest import KEY
@@ -726,3 +727,54 @@ def test_ner_span_per_line_and_edge_words(monkeypatch):
     assert [c.surface for c in ner.detect("Liisa\nVirtanen")] == ["Liisa", "Virtanen"]
     spans = ["Hyvä Anna Kivi", "Tri. Anna Rantala"]
     assert [c.surface for c in ner.detect("Hyvä Anna Kivi ja Tri. Anna Rantala!")] == ["Anna Kivi", "Anna Rantala"]
+
+
+@needs_lexicon
+def test_name_tokens_take_any_letter_and_end_at_a_word_boundary(vault):
+    for text, real in [("Soitin eilen Maria Garcíalle.", ["Maria Garcíalle"]), ("Sukunimi Kovács", ["Kovács"]),
+                       ("Paikalla oli Алексей Владимирович Козлов.", ["Алексей Владимирович Козлов"])]:
+        masked, spans = mask(vault, text)
+        assert [s["real_form"] for s in spans] == real, text
+        assert not re.search(r"Garc|Kov|Козл", masked), masked
+    assert mask(vault, "Tilaa iPhone ja SKU-123 nyt.")[1] == []
+    nfd = unicodedata.normalize("NFD", "Soitin Maria Garcíalle.")
+    for text, offsets in [("Soitin Maria Garcíalle.", [(7, 22)]), (nfd, [(7, 23)]),
+                          ("Tiketti AinoLaaksonen avattiin", [(8, 12), (12, 21)]), ("Tuki_Aino: hei", [(5, 9)])]:
+        assert [(c.start, c.end) for c in gazetteer.detect(text)] == offsets, text
+
+
+@needs_lexicon
+def test_surname_at_a_sentence_start_and_surname_comma_first(vault):
+    for text, real in [("Virtanen soitti.", "Virtanen"), ("Sukunimi: Kovács", "Kovács")]:
+        _, spans = mask(vault, text)
+        assert [(s["real_form"], s["pending"]) for s in spans] == [(real, True)], text
+    assert mask(vault, "From: tuki\nBack to top")[1] == []
+    for text, real, canonical in [("Vastuuhenkilö: Koskinen, Antti", "Koskinen, Antti", "Antti Koskinen"),
+                                  ("Esimies: Laaksonen, Sari Kaarina\n", "Laaksonen, Sari Kaarina", "Sari Kaarina Laaksonen")]:
+        _, spans = mask(vault, text)
+        assert [s["real_form"] for s in spans] == [real], text
+        assert vault.entity(U, spans[0]["entity_id"])["canonical"] == canonical
+
+
+@needs_lexicon
+def test_chat_handles(vault):
+    text = "[09:01] mikko.lahtinen: ok"
+    masked, spans = mask(vault, text)
+    assert [s["real_form"] for s in spans] == ["mikko.lahtinen"] and "lahtinen" not in masked.lower()
+    assert re.search(r"\] \w+\.\w+: ok$", masked), masked
+    assert unmask(vault, masked)[0].lower() == text
+    assert mask(vault, "katso config.yaml: rivi 3")[1] == []
+    for text in ["Kysy mikko.lahtinen.", "(mikko.lahtinen)", 'mikko.lahtinen"', "@mikko.lahtinen: hei"]:
+        assert [c.surface for c in gazetteer.detect(text)] == ["mikko.lahtinen"], text
+    for text in ["mikko.lahtinen@firma.fi", "x@mikko.lahtinen", "mikko.lahtinen.fi"]:
+        assert gazetteer.detect(text) == [], text
+
+
+@needs_lexicon
+def test_three_token_name_is_one_person(vault):
+    _, spans = mask(vault, "Soitin Mikko Juhani Virtaselle.")
+    assert [s["real_form"] for s in spans] == ["Mikko Juhani Virtaselle"]
+    assert vault.entity(U, spans[0]["entity_id"])["canonical"] == "Mikko Juhani Virtanen"
+    _, later = mask(vault, "Mikko Virtanen soitti takaisin.")
+    assert [s["entity_id"] for s in later] == [spans[0]["entity_id"]]
+    assert not [c for c in gazetteer.detect("Ensi Toivo Satamarahdin sopimus") if len(c.parts) == 3]

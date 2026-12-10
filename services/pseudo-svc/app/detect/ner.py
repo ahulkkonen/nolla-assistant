@@ -31,17 +31,14 @@ def engine():
         return None
 
 
-NAME_TOKEN = re.compile(r"[A-ZÅÄÖ][a-zåäöéü]+(?:-[A-ZÅÄÖ][a-zåäöéü]+)?")
-
-
 def plausible(span: str, at_start: bool = False) -> bool:
     """spaCy tags SKU-123, 'B.' and sentence-initial nouns (Koski, Juhannus, Mentorini) as PERSON: keep only
     capitalised name-shaped tokens, and a single token only when it is no ordinary word or place, and at a
     sentence start only when the lexicon knows it as a name."""
-    from .gazetteer import common_word, known_name, place
+    from .gazetteer import common_word, known_name, name_shaped, place
 
     toks = span.split()
-    if not toks or not all(NAME_TOKEN.fullmatch(t) for t in toks):
+    if not toks or not all(name_shaped(t) for t in toks):
         return False
     if len(toks) > 1:
         return True

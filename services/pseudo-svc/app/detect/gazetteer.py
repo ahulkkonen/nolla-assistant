@@ -11,7 +11,9 @@ from . import Candidate
 from .codes import locality
 
 DATA = Path(__file__).resolve().parents[2] / "data" / "dvv"
-TOKEN_RE = re.compile(r"[A-ZÅÄÖ][a-zåäöéü]+(?:-[A-ZÅÄÖ][a-zåäöéü]+)?")
+LETTER = r"(?:[^\W\d_]|[\u0300-\u036f])"
+TOKEN_RE = re.compile(rf"(?<![^\W\d_])(?<![\u0300-\u036f]){LETTER}+(?:-{LETTER}+)?(?!{LETTER})")
+LETTERS_RE = re.compile(rf"{LETTER}+")
 SENT_END = re.compile(r"(^|[.!?:;\"”»(\n]\s*|^\s*[-*•]\s*)$")
 TITLES = re.compile(
     r"^(hra|rva|nti|herra|rouva|neiti|tohtori|tri|dr|toimitusjohtaja|johtaja|professori|prof|dosentti|"
@@ -173,11 +175,39 @@ def readings(word: str) -> frozenset[str]:
     return frozenset(re.findall(r"\[PROPER=(\w+)\]", "".join(om.analyses(word)))) if om else frozenset()
 
 
-LOWER_RE = re.compile(r"(?<![\w-])[a-zåäö][a-zåäöéü]{2,}(?:-[a-zåäö][a-zåäöéü]+)?(?![\w-])")
+LOWER_RE = re.compile(r"(?<![\w-])[^\W\d_]{3,}(?:-[^\W\d_]+)?(?![\w-])")
 # lower-case chat words that are also DVV names: English words, abbreviations and a conjunction.
 # A lower-case first name equal to one of these words is not detected, by choice.
 LOWER_STOP = frozenset("max min jan may mark will eli dan ron rose hope grace faith tom kim kai mutta from said and can with "
                        "the per post unit lon lang store".split())
+
+
+def name_shaped(word: str) -> bool:
+    """Each hyphen part is an upper-case letter and lower-case letters, combining accents allowed: García,
+    Anna-Liisa, Козлов (not SKU, B, iPhone)."""
+    return all(re.sub("[\u0300-\u036f]", "", p).isalpha() and p[:1].isupper() and p[1:].islower()
+               for p in word.split("-"))
+
+
+def name_tokens(text: str):
+    """Name-shaped tokens of letters (TOKEN_RE). A word that is not name-shaped gives its name-shaped pieces at a
+    hyphen or before an upper-case letter that follows a lower-case letter or starts a capitalised piece:
+    Virtanen-niminen, AinoLaaksonen, KLaaksonen."""
+    for m in TOKEN_RE.finditer(text):
+        w, s = m.group(0), m.start()
+        if name_shaped(w):
+            yield m
+            continue
+        cuts = [0, *(k for k in range(1, len(w)) if w[k] == "-" or w[k].isupper()
+                     and (w[k - 1].islower() or w[k + 1:k + 2].islower())), len(w)]
+        for a, b in zip(cuts, cuts[1:]):
+            piece = LETTERS_RE.match(text, s + a + (w[a] == "-"), s + b)
+            if piece and piece.end() == s + b and name_shaped(piece.group(0)):
+                yield piece
+
+
+def cyrillic(word: str) -> bool:
+    return "Ѐ" <= word[:1] <= "ӿ"
 
 
 def cap(word: str) -> str:
@@ -250,7 +280,7 @@ def lower_names(text: str) -> list[Candidate]:
     info = []
     for m in LOWER_RE.finditer(text):
         w = m.group(0)
-        if w in LOWER_STOP or not plain_word(text, m.start(), m.end()):
+        if not w.islower() or w in LOWER_STOP or not plain_word(text, m.start(), m.end()):
             continue
         known = not lexicon or known_name(cap(w))
         shaped = None if known or common_word(w) else surname_shaped(cap(w))
@@ -330,7 +360,7 @@ def _lower_surname(text: str, m) -> tuple[int, int, str, float] | None:
     Omorfi nothing tells an ordinary word, so every pair scores 0.75: such a pair never upgrades an existing
     entity (decision 19)."""
     lm = LOWER_RE.match(text, m.end() + 1) if text[m.end():m.end() + 1] == " " else None
-    if not lm or lm.group(0) in LOWER_STOP or not plain_word(text, lm.start(), lm.end()):
+    if not lm or not lm.group(0).islower() or lm.group(0) in LOWER_STOP or not plain_word(text, lm.start(), lm.end()):
         return None
     w = cap(lm.group(0))
     last = next((l for l, k in lemmas(w) if k == "last" and _count(l, "last") >= MIN_SURNAME_COUNT), None) \
@@ -351,16 +381,45 @@ def _lower_surname(text: str, m) -> tuple[int, int, str, float] | None:
     return lm.start(), lm.end(), last, 0.9 if lexicon and not common_word(lm.group(0)) else 0.75
 
 
+def first_last(word: str) -> tuple[str | None, str | None]:
+    """The first-name lemma with at least MIN_FIRST_COUNT holders and the surname lemma with at least
+    MIN_SURNAME_COUNT holders of a capitalised token, or None."""
+    lem = lemmas(word)
+    return (next((l for l, k in lem if k == "first" and _count(l, "first") >= MIN_FIRST_COUNT), None),
+            next((l for l, k in lem if k == "last" and _count(l, "last") >= MIN_SURNAME_COUNT), None))
+
+
+HANDLE_RE = re.compile(r"(?<![\w.@-])@?([a-zåäö]+)\.([a-zåäö]+)(?=[\s:,;!?)\]\"'”]|\.(?!\w)|$)(?!\S*@)")
+
+
+def handles(text: str) -> list[Candidate]:
+    """Chat handles first.last (mikko.lahtinen: ok): a first name and a surname above the thresholds. The dot stays."""
+    out = []
+    for h in HANDLE_RE.finditer(text):
+        if h.group(1) in LOWER_STOP or h.group(2) in LOWER_STOP:
+            continue
+        first, last = first_last(cap(h.group(1)))[0], first_last(cap(h.group(2)))[1]
+        if first and last:
+            parts = [dict(start=h.start(1), end=h.end(1), part="first", lemma=first),
+                     dict(start=h.start(2), end=h.end(2), part="last", lemma=last)]
+            out.append(Candidate(h.start(1), h.end(2), "PERSON", f"{first} {last}", "gazetteer", 0.9,
+                                 text[h.start(1):h.end(2)], parts))
+    return out
+
+
 def detect(text: str, ctx=None) -> list[Candidate]:
-    toks = [m for m in TOKEN_RE.finditer(text) if m.group(0) not in STOP]
-    info = []
-    for m in toks:
-        w = m.group(0)
-        lem = lemmas(w)
-        first = next((l for l, k in lem if k == "first" and _count(l, "first") >= MIN_FIRST_COUNT), None)
-        last = next((l for l, k in lem if k == "last" and _count(l, "last") >= MIN_SURNAME_COUNT), None)
-        info.append((m, first, last))
-    out: list[Candidate] = []
+    toks = [m for m in name_tokens(text) if m.group(0) not in STOP]
+    info = [(m, *first_last(m.group(0))) for m in toks]
+    out: list[Candidate] = handles(text)
+
+    def surname(cur, nxt, head=None) -> bool:
+        """nxt is the surname after the name token cur (the pair rule below); head is the first token of the name."""
+        head = head or cur
+        return bool(nxt) and text[cur[0].end():nxt[0].start()] == " " and nxt[0].group(0) not in CO_FORMS \
+            and (nxt[2] or not nxt[1] or nxt[0].group(0).endswith("nen")) \
+            and not (not nxt[2] and (place(nxt[0].group(0))
+                                     or (_sentence_start(text, head[0].start()) and common_word(head[0].group(0)))))
+
     full_firsts = set()
     i = 0
     singles = []
@@ -368,7 +427,20 @@ def detect(text: str, ctx=None) -> list[Candidate]:
         m, first, last = info[i]
         w = m.group(0)
         nxt = info[i + 1] if i + 1 < len(info) else None
+        nxt2 = info[i + 2] if i + 2 < len(info) else None
         adjacent = nxt and text[m.end():nxt[0].start()] == " "
+        if cyrillic(w):
+            run = [m]
+            while len(run) < 3 and i + len(run) < len(info) and cyrillic(info[i + len(run)][0].group(0)) \
+                    and text[run[-1].end():info[i + len(run)][0].start()] == " ":
+                run.append(info[i + len(run)][0])
+            if len(run) > 1:
+                kinds = ["first", "first2"][:len(run) - 1] + ["last"]
+                parts = [dict(start=r.start(), end=r.end(), part=k, lemma=r.group(0)) for r, k in zip(run, kinds)]
+                out.append(Candidate(m.start(), run[-1].end(), "PERSON", " ".join(r.group(0) for r in run), "gazetteer",
+                                     0.75, text[m.start():run[-1].end()], parts))
+                i += len(run)
+                continue
         noble = _particle_name(text, m) if first else None
         if noble:  # Carl von Hertzenin: a DVV surname with a particle
             start, end, lemma = noble
@@ -378,15 +450,38 @@ def detect(text: str, ctx=None) -> list[Candidate]:
             full_firsts.add(first)
             i += 2 if nxt and nxt[0].start() == start else 1
             continue
+        if last and w == last and nxt and text[m.end():nxt[0].start()] == ", " and nxt[1] == nxt[0].group(0) \
+                and (not first or _count(last, "last") > _count(first, "first")):
+            n2 = nxt2[0] if nxt2 and text[nxt[0].end():nxt2[0].start()] == " " \
+                and nxt2[1] == nxt2[0].group(0) else None
+            parts = [dict(start=m.start(), end=m.end(), part="last", lemma=last),
+                     dict(start=nxt[0].start(), end=nxt[0].end(), part="first", lemma=nxt[1])]
+            if n2:
+                parts.append(dict(start=n2.start(), end=n2.end(), part="first2", lemma=nxt2[1]))
+            end = parts[-1]["end"]
+            out.append(Candidate(m.start(), end, "PERSON", " ".join([nxt[1], *([nxt2[1]] if n2 else []), last]),
+                                 "gazetteer", 0.9, text[m.start():end], parts))
+            full_firsts.add(nxt[1])
+            i += 3 if n2 else 2
+            continue
         # full name: a nominative first name followed by a surname or a capitalised word that is not a place or Oy
         # An unknown capitalised word counts as the surname only when the first name is no ordinary word at a
         # sentence start: Voikko reads "Milloin" as a form of Milla, so "Milloin Satamarahdin sopimus" is no person.
         # A nickname counts as the first name only before a known surname: Veke Virtanen is Veikko Virtanen.
         given = (first if w in names()["first"] else None) or (_nick_formal().get(w) if nxt and nxt[2] else None)
-        if given and adjacent and nxt[0].group(0) not in CO_FORMS \
-                and (nxt[2] or not nxt[1] or nxt[0].group(0).endswith("nen")) \
-                and not (not nxt[2] and (place(nxt[0].group(0))
-                                         or (_sentence_start(text, m.start()) and common_word(w)))):
+        if first and w in names()["first"] and adjacent and nxt[1] == nxt[0].group(0) \
+                and surname(nxt, nxt2, info[i]):
+            n2, n3 = nxt[0], nxt2[0]
+            last_lemma = nxt2[2] or (lemmas(n3.group(0))[0][0] if lemmas(n3.group(0)) else n3.group(0))
+            parts = [dict(start=m.start(), end=m.end(), part="first", lemma=first),
+                     dict(start=n2.start(), end=n2.end(), part="first2", lemma=nxt[1]),
+                     dict(start=n3.start(), end=n3.end(), part="last", lemma=last_lemma)]
+            out.append(Candidate(m.start(), n3.end(), "PERSON", f"{first} {nxt[1]} {last_lemma}", "gazetteer",
+                                 0.95 if nxt2[2] else 0.75, text[m.start():n3.end()], parts))
+            full_firsts.add(first)
+            i += 3
+            continue
+        if given and surname(info[i], nxt):
             n2 = nxt[0]
             last_lemma = nxt[2] or (lemmas(n2.group(0))[0][0] if lemmas(n2.group(0)) else n2.group(0))
             score = 0.95 if nxt[2] else 0.75
@@ -432,6 +527,8 @@ def detect(text: str, ctx=None) -> list[Candidate]:
             score, part = (0.8 if last.endswith("nen") else 0.65), "last"
         elif first and start_pos and not common:
             score, part = 0.5, "first"  # pending lane
+        elif last and start_pos and not common and (known_name(w) or not w.isascii()):
+            score, part = 0.5, "last"
         elif titled and not start_pos:
             score, part, lemma = 0.55, "last", w
         if part and common and not titled and score < 0.85:

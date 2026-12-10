@@ -75,6 +75,54 @@ fewer matches of the wrong entities that already exist.
    `Visa Debit` (card type), `Annoin` (verb) and `09/2023` (a date as a phone decoy); gold spans
    `Anna Lindströmille` and `Liisa` after `Huomenta`.
 
+### PR B: Names that leak
+
+9. **B1. Any letter, with letter boundaries.** A gazetteer name token is a run of Unicode letters,
+   with at most one hyphen, and no letter before or after it (`TOKEN_RE`). `name_shaped` keeps a
+   token when each hyphen part is one upper-case letter and lower-case letters. Thus `García` is
+   one token, not `Garc`, and `Kovács` and `Козлов` are tokens. A combining accent (U+0300 to
+   U+036F) counts as a letter, so `García` in decomposed (NFD) form is one token too. The text is
+   not normalised, because that changes the offsets. A digit or an underscore is a
+   boundary, so `Tuki_Aino`, `Kalle_H` and `A1234Laaksonen` still give the names. A word that is not
+   name-shaped gives its name-shaped pieces (`name_tokens`): the cuts are at a hyphen
+   (`Virtanen-niminen`) and before an upper-case letter that follows a lower-case letter or starts a
+   capitalised piece (`AinoLaaksonen`, `KLaaksonen`). `plausible` in the NER layer uses
+   `name_shaped` in place of its own pattern. `LOWER_RE` takes every letter, and
+   `lower_names` and `_lower_surname` keep only lower-case matches. Two or three adjacent
+   capitalised Cyrillic tokens are one person (score 0.75, parts first, first2 and last). The DVV
+   lists do not know Cyrillic names, so no lexicon check applies to them. Thus two capitalised
+   Cyrillic words that are no name (`Москва Россия`) are masked as a person. This false positive is
+   accepted, because a leaked Cyrillic name costs more. A fourth Cyrillic name part is not covered.
+10. **B2. A surname at a sentence start, and "Surname, First".** A lone token with a surname lemma
+    at a sentence start goes to the pending lane (score 0.5), as a first name there does. The token
+    must be no ordinary word, and Voikko must know it as a name or it must have a letter outside
+    ASCII. Before, it was never a candidate: `Virtanen soitti.` and `Sukunimi: Kovács` leaked.
+    English words at a line start are DVV surnames too (`From`, 360 holders; `Back`, `Sun`,
+    `Long`), and Voikko does not know them as names. A nominative surname, a comma, a space and a
+    nominative first name are one person (score 0.9, canonical `First Surname`):
+    `Koskinen, Antti`. A second nominative first name after one space joins as `first2`
+    (`Laaksonen, Sari Kaarina`). The token must be a surname more often than a first name in the
+    DVV counts, so a list of first names (`Mikko, Anna ja Pekka`) gives no pair. In a list of
+    surnames and first names (`Korhonen, Mikko ja Virtanen, Anna`), a pair can join the wrong two
+    names into one person. Every name is still masked, so the list format stays.
+11. **B3. Chat handles.** `handles` finds `first.last` in lower case, also after an `@`. The handle
+    ends at a space, a colon, a comma, `;!?`, a closing bracket, a quote mark, a period that no
+    word character follows, or the end of the text. It is never part of an email address. The first word must be a
+    first-name form with at least `MIN_FIRST_COUNT` holders, and the second a surname form with at
+    least `MIN_SURNAME_COUNT` holders. The candidate has two parts (score 0.9), so the dot stays in
+    the masked text. `config.yaml:` gives no candidate. The handles run also on JSON strings,
+    because a chat export in a tool result holds the same handles.
+12. **B4. Three-part names.** A nominative first name, a nominative second first name and a surname,
+    each pair separated by one space, are one person with the parts first, first2 and last. The
+    surname follows the conditions of the pair rule (`surname` in `detect`). The check for an
+    ordinary word at a sentence start reads the first token of the name, so
+    `Ensi Toivo Satamarahdin` is no person. Before,
+    `Mikko Juhani Virtanen` became the two people `Mikko` and `Juhani Virtanen`. Now a later
+    `Mikko Virtanen` is the same entity.
+13. **B5. Eight corpus lines (c569 to c576).** Gold spans `Elena Martínez`, `Kovács`, a Cyrillic
+    full name, `Heikkilä` at a sentence start, `Väisänen, Kalle`, the handle `jarkko.rinne` and
+    `Arto Kalevi Hakkarainen`; the decoy `config.yaml`.
+
 ## Measured numbers
 
 Docker image `pa-local-pseudo-svc` with all layers, the app code mounted.
@@ -115,6 +163,48 @@ Two shared runs on a sidecar that had served the per-record run first stopped ne
 request took 46 seconds, more than the 30-second client timeout. The shared run on a fresh sidecar
 finished in 19 to 27 minutes with no such request. The cause is not known.
 
+### PR B
+
+Corpus gate. Before: 568 lines, the PR A numbers. After: 576 lines. The seven new gold spans add 7
+to the PERSON counts, and the gazetteer finds all seven.
+
+| Kind | Recall before | Recall after | Precision before | Precision after |
+|---|---|---|---|---|
+| PERSON | 427/429 0.995 | 434/436 0.995 | 427/431 0.991 | 434/438 0.991 |
+| first-sight names | 278/280 0.993 | 285/287 0.993 | | |
+| all other kinds | 1.0 | 1.0 | 1.0 | 1.0 |
+
+False positives, decoy hits and misses: the same as after PR A. The decoy `config.yaml` is not hit.
+
+REDACT FI, full set, vault per record, against the PR A numbers:
+
+| Measure | Before | After |
+|---|---|---|
+| In-scope entity leak | 9.0 % | 6.8 % |
+| PERSON entity leak | 6.3 % | 3.3 % |
+| First name / surname / full name entity leak | 1.1 / 6.3 / 9.6 % | 0.7 / 2.8 / 4.3 % |
+| False-positive share | 12.6 % | 12.7 % |
+| PERSON false positives | 518 | 519 |
+| Lower-case vault PERSON false positives | 5 | 5 |
+
+REDACT FI, full set, shared vault, against the PR A numbers. This run used the PR B code before the
+review fixes (handle boundaries, combining accents, the three-part sentence-start check):
+
+| Measure | Before | After |
+|---|---|---|
+| In-scope entity leak | 8.2 % | 6.6 % |
+| PERSON entity leak | 5.2 % | 3.1 % |
+| False-positive share | 14.6 % | 14.8 % |
+| Lower-case vault PERSON false positives | 12 | 13 |
+
+In the shared run, 121 name entity leaks of PR A are masked now, and no new name entity leaks.
+
+179 name entity leaks of PR A are masked now, and no name entity leaks that PR A masked. Most
+PERSON false positives that changed only changed the detector: a surname at a sentence start that
+NER found before is now a gazetteer candidate. The other new false positives are real names that
+REDACT does not label, for example a maiden name after `os.` or a Slack handle after `@`. None is a piece of a glued
+word.
+
 ## Rejected variants
 
 - **"Detected alone" rule.** A lone vault part would match only when the detectors also found the
@@ -134,6 +224,15 @@ finished in 19 to 27 minutes with no such request. The cause is not known.
   The capitalised vault part then masks, as A1 intends. The corpus line uses `Halla Oy` (Halla:
   338 first-name holders, an ordinary word, no person in the corpus). The unit test keeps
   `Laine Oy`, with no Laine in its vault.
+- **B1 with `\w` boundaries.** The plan bounded a token with `(?<![\w-])` and `(?![\w-])`. Then a
+  name next to a digit or an underscore (`Tuki_Aino`, `Kalle_H`) and a glued name
+  (`AinoLaaksonen`) were no tokens. The REDACT per-record PERSON leak rose
+  from 6.3 % to 8.4 %, with 272 new name leaks. The kept rule uses letter boundaries and cuts a
+  glued word into its name-shaped pieces. These pieces were tokens before PR B too.
+- **B2 with every surname lemma.** The plan took every DVV surname lemma at a sentence start. Then
+  `From` at the start of a mail header line was a person 44 times in REDACT per record, and `Sun`
+  became a vault entity that matched the chat word `sun` in lower case. The kept rule needs a name
+  for Voikko or a letter outside ASCII.
 
 ## Left as they are
 
@@ -149,13 +248,21 @@ finished in 19 to 27 minutes with no such request. The cause is not known.
   too. This is a follow-up, not a change of this phase.
 - A lower-case first name equal to a new `LOWER_STOP` word (`per`, `lang`) is not detected in
   lower case, as for the older words in the list. The capitalised form still masks.
+- A foreign surname in ASCII at a sentence start (`Johnson soitti.`) is not masked at first sight,
+  because Voikko does not know it as a name (B2).
+- A chat handle masks as two capitalised surrogates (`Jaakko.Kirjonen:`), and the unmask gives
+  the capitalised real name (`Mikko.Lahtinen`). This is the same as for other lower-case names.
+- A surname that the DVV lists have only without its diacritics is not masked at a sentence start.
 - `test_old_one_word_surrogate_still_collides_after_the_upgrade` stays flaky (phase 34, "Left as
   they are"). The cause is the surrogate draw (`Jonni`, `Kusti` have a GEO reading). PR D2 fixes it.
 
 ## Status
 
-PR A done 2026-12-10, not committed. The pseudo-svc pytest suite passes in the image (174
+PR A done 2026-12-10, commit `859b369`. The pseudo-svc pytest suite passes in the image (174
 tests) except `test_old_one_word_surrogate_still_collides_after_the_upgrade`, which is flaky as
 before: 6 of 20 runs failed on `main`, 5 and 11 of 20 with PR A. The cause is the surrogate draw,
 not PR A: the gazetteer gives the same result for `Hei <name>!` on 400 first names before and after.
 The corpus gate passes at the phase-33 thresholds (568 lines). `pnpm lint` passes.
+
+PR B done 2026-12-10. The pseudo-svc pytest suite passes in the image (178 tests).
+The corpus gate passes at the phase-33 thresholds (576 lines). `pnpm lint` passes.

@@ -616,6 +616,15 @@ no-pii,english-mixed :: Maksutapa: {{Visa Debit|!P|korttityyppi, ei henkilö}}, 
 allative,inflected,sentence-initial-common-noun :: {{Annoin|!P|verbi, ei etunimen monikko}} avaimet {{Anna Lindströmille|P|Anna Lindström||allatiivi}}, koska hän lähtee aamulla.
 first-name-only,greeting :: Huomenta {{Liisa|P|Liisa||etunimi tervehdyksen jälkeen}}! Ehditkö katsoa viestini?
 no-pii,date-vs-phone :: Rokote ({{09/2023|!T|kuukausi ja vuosi, ei puhelinnumero}}) on voimassa, varaa uusi aika.
+# --- phase 36 PR B: any letter, sentence-start surnames, "Surname, First", chat handles, three-part names (c569-c576)
+foreign-letters :: Asiakas {{Elena Martínez|P}} soitti ja kysyi tilauksen tilaa.
+surname-only,foreign-letters :: Lomakkeella on sukunimi {{Kovács|P}}, mutta etunimi puuttuu.
+cyrillic :: Venäjänkielinen allekirjoitus: {{Ирина Сергеевна Павлова|P}}.
+surname-only,sentence-initial :: {{Heikkilä|P}} soitti aamulla ja pyysi uutta aikaa.
+surname-comma-first :: Vastuuhenkilö: {{Väisänen, Kalle|P|Kalle Väisänen}}, varahenkilö puuttuu.
+chat-handle,lowercase :: [10:42] {{jarkko.rinne|P|Jarkko Rinne}}: palaveri siirtyy huomiseen
+no-pii,file-name :: Muokkaa tiedostoa {{config.yaml|!P|tiedostonimi, ei henkilö}}: rivi 12 puuttuu.
+three-part-name :: Sopimuksen allekirjoitti {{Arto Kalevi Hakkarainen|P}} eilen illalla.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -695,7 +704,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 568, len(recs)
+    assert len(recs) == 576, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")
