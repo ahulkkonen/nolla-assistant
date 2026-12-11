@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Builds the compare image, runs each PII model on REDACT FI without network, scores every detector with
 # redact.py and writes tests/pii/compare/results/<date>-<split>.json. See tests/pii/README.md, "Comparison".
-# Usage: tests/pii/compare/run.sh [--split sample|full] [--cache DIR] [--models "gliner2 openai bardsai"] [--no-build]
-#        (default: sample, ~/.cache/nolla-redact, all three models; --no-build uses the images of an earlier run)
+# Usage: tests/pii/compare/run.sh [--split sample|full] [--cache DIR] [--models LIST] [--no-build]
+#        (default: sample, ~/.cache/nolla-redact, LIST "gliner2 openai bardsai helsinki";
+#        --no-build uses the images of an earlier run)
 set -euo pipefail
 split=sample
 cache="$HOME/.cache/nolla-redact"
 build=1
-models="gliner2 openai bardsai"
+models="gliner2 openai bardsai helsinki"
 while [ $# -gt 0 ]; do
   case "$1" in
     --split) split=$2; shift 2 ;;
@@ -43,8 +44,10 @@ compare() {
 for m in $models; do
   echo "== $m"
   start=$SECONDS
+  py=python
+  [ "$m" = helsinki ] && py=/opt/helsinki/bin/python
   if compare --network none --memory 5g --memory-swap 5g pa-pii-compare:dev \
-    python -I detect.py --model "$m" --data /data --split "$split" --out "/out/$m.jsonl"; then
+    "$py" -I detect.py --model "$m" --data /data --split "$split" --out "/out/$m.jsonl"; then
     times="$times $m=$((SECONDS - start))"
     compare --network none pa-pii-compare:dev python -I ../redact.py --split "$split" --cache /data \
       --preds "/out/$m.jsonl" --name "$m" --out "/out/$m.json"

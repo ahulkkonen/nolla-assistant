@@ -123,7 +123,7 @@ The report has no thresholds and the script always exits 0 after a run.
 
 ## Comparison
 
-`tests/pii/compare/` compares `pseudo-svc` with three open PII models on the same REDACT records. `redact.py` scores
+`tests/pii/compare/` compares `pseudo-svc` with four open PII detectors on the same REDACT records. `redact.py` scores
 all of them with the same code. The run is manual. CI does not run it.
 
 | Detector | Pin | Licence |
@@ -132,27 +132,55 @@ all of them with the same code. The run is manual. CI does not run it.
 | `gliner2`: `fastino/gliner2-privacy-filter-PII-multi`, all 42 labels of its card, threshold 0.5 | `1cb4166` | Apache-2.0 |
 | `openai`: `openai/privacy-filter`, decoded with `opf` (`github.com/openai/privacy-filter` at `f7f00ca`) | `7ffa9a0` | Apache-2.0 |
 | `bardsai`: `bardsai/eu-pii-anonimization-multilang-v3`, decoded with its `pii_detector.py` | `091984b` | Apache-2.0 |
+| `helsinki`: `github.com/City-of-Helsinki/text-anonymizer`, Presidio 2.2.366 and spaCy 3.8.18, its model trained at build time from `fi_core_news_lg` 3.8.0, with `en_core_web_sm` 3.8.0 | `4281007` | MIT (code), CC BY-SA 4.0 (model, from `fi_core_news_lg`) |
 
-Only `bardsai` lists Finnish. `gliner2` lists seven other European languages. OpenAI says "primarily English".
+`bardsai` lists Finnish. `helsinki` is made for Finnish text. `gliner2` lists seven other European languages. OpenAI says "primarily English".
 
 `pii_detector.py` of `bardsai` is code. The image runs it to decode the model output. `models.json` pins it by
 SHA-256 at the revision above. It was read on 2026-12-10: it imports only `re`, `torch` and `transformers`.
+
+`helsinki` has its own virtual environment, `/opt/helsinki`, in the same image. `run.sh` starts `detect.py` with
+`/opt/helsinki/bin/python` for `helsinki` and with `/opt/venv` for the other models. The tool pins spaCy 3.8.0. The
+image pins spaCy 3.8.18, because 3.8.0 is yanked on PyPI and has no wheel for Linux on aarch64. `fi_core_news_lg`
+3.8.0 accepts spaCy 3.8.18.
+
+The tool publishes no trained model. The image build trains it with `train_custom_spacy_model/main_train.py` of the
+tool, at its default settings and with `--seed 78608831`. Then the build copies the two template files into the model
+directory, as `main_train.sh` does, and writes the SHA-256 of each model file into the build log. The build does not
+run `evaluation.py`. Facts about the trained model:
+
+- `--seed` sets only the Python `random` module. spaCy and NumPy get no seed, so the model hashes can change between
+  builds.
+- The template `config.cfg` has no `entity_ruler`. Thus the model drops the entity ruler that the training adds. The
+  procedure of the tool does the same.
+- The model licence is CC BY-SA 4.0, because the model comes from `fi_core_news_lg`. The tool code is MIT.
+
+`detect.py` builds one `TextAnonymizer` with the default languages `fi` and `en`. For each record, it calls the
+analyzer steps of `TextAnonymizer.anonymize()` up to and including `filter_analyzer_results`, and keeps the Presidio
+entity types. The default grant list and block list of the tool are empty.
+
+The Helsinki code was read on 2026-12-10. At run time, it opens no network connection, starts no subprocess and reads
+only files in its own directory. The training writes only into its own directory. Presidio downloads a spaCy model
+with `spacy.cli.download` when the model is not an installed package. Thus the build installs `custom_spacy_model`
+with pip. `tldextract` can download the public suffix list. `detect.py` gives it no list URLs and no cache, so it
+uses the snapshot in the package and writes a line about this to the log.
 
 Files:
 
 | File | Purpose |
 |---|---|
 | `requirements.in`, `requirements.lock` | The Python packages. The lock has a SHA-256 for every package. |
-| `models.json` | Each model file, the `opf` tarball and the `tiktoken` encoding file, with the revision and the SHA-256. |
+| `requirements-helsinki.in`, `requirements-helsinki.lock` | The Python packages of `helsinki` in `/opt/helsinki`, locked the same way. |
+| `models.json` | Each model file, the `opf` and Helsinki tarballs, the two spaCy model wheels and the `tiktoken` encoding file, with the revision and the SHA-256. |
 | `fetch.py` | Downloads the files of `models.json` at build time. A SHA-256 mismatch stops the build. |
-| `Dockerfile` | The image `pa-pii-compare:dev`: the locked packages, the models in `/models`, `redact.py` and `detect.py`. |
+| `Dockerfile` | The image `pa-pii-compare:dev`: the locked packages, the models in `/models`, the trained `helsinki` model, `redact.py` and `detect.py`. |
 | `detect.py` | Runs one model on the records and writes a `--preds` file with UTF-16 offsets. |
 | `run.sh` | Builds the images, runs all detectors, scores them and writes `results/<date>-<split>.json`. |
 
 Rules of the run:
 
 - Each model container runs with `--network none`, `--memory 5g --memory-swap 5g`, a read-only file system and the user ID of the
-  person who starts `run.sh`. The models load only from `/models`. The output directory keeps mode 700.
+  person who starts `run.sh`. The models load only from `/models`, and `helsinki` from `/opt/helsinki-src`. The output directory keeps mode 700.
 - `pseudo-svc` runs on a new internal Docker network that has no gateway. `run.sh` removes the network at the end.
 - The models run one at a time on the CPU, at their default settings.
 - `gliner2` reads long texts with `extract_entities_long`, the chunked reader of the `gliner2` package, at its
@@ -204,5 +232,8 @@ To change a pin:
    uv pip compile requirements.in --universal --python-version 3.12 \
      --exclude-newer 2026-12-03T00:00:00Z --generate-hashes -o requirements.lock
    ```
+
+   For a `helsinki` package, change `requirements-helsinki.in` and make `requirements-helsinki.lock` with the same
+   command.
 
 4. Run `run.sh --split full` and add the new results file. Keep the old results files.

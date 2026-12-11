@@ -69,7 +69,25 @@ def bardsai():
     return lambda text: [(s["start"], s["end"], s["label"], s["text"]) for s in det.predict(text)]
 
 
-LOADERS = {"gliner2": gliner2, "openai": openai, "bardsai": bardsai}
+def helsinki():
+    import tldextract.tldextract as tld
+
+    tld.TLD_EXTRACTOR = tld.TLDExtract(cache_dir=None, suffix_list_urls=())
+    print(f"tldextract: suffix_list_urls={tld.TLD_EXTRACTOR.suffix_list_urls} cache_dir=None, bundled snapshot",
+          file=sys.stderr)
+    from text_anonymizer.text_anonymizer import TextAnonymizer, resolve_conflicts_by_score
+
+    ta = TextAnonymizer()
+
+    def run(text: str):
+        res = [r for lang in ta.determine_languages(None) for r in ta.analyzer_engine.analyze(text=text, language=lang)]
+        res = ta.filter_analyzer_results(resolve_conflicts_by_score(res), None)
+        return [(r.start, r.end, r.entity_type, text[r.start:r.end]) for r in res]
+
+    return run
+
+
+LOADERS = {"gliner2": gliner2, "openai": openai, "bardsai": bardsai, "helsinki": helsinki}
 
 
 def detect(texts: list[str], run, name: str) -> list[dict]:

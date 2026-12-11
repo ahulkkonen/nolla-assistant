@@ -100,5 +100,36 @@
         "sha256": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
       }
     ]
+  },
+  {
+    "name": "helsinki",
+    "repo": "github.com/City-of-Helsinki/text-anonymizer",
+    "revision": "42810072345c27cb9a77613933f5be4368805047",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "helsinki.tar.gz",
+        "url": "https://codeload.github.com/City-of-Helsinki/text-anonymizer/tar.gz/42810072345c27cb9a77613933f5be4368805047",
+        "sha256": "5c4a63e7719b5d2538651b3957759d1ad0218e3c45a64b5cb79c26cfca96bfc1"
+      }
+    ]
+  },
+  {
+    "name": "spacy-models",
+    "repo": "github.com/explosion/spacy-models",
+    "revision": "3.8.0",
+    "license": "CC BY-SA 4.0 (fi_core_news_lg), MIT (en_core_web_sm)",
+    "files": [
+      {
+        "path": "fi_core_news_lg-3.8.0-py3-none-any.whl",
+        "url": "https://github.com/explosion/spacy-models/releases/download/fi_core_news_lg-3.8.0/fi_core_news_lg-3.8.0-py3-none-any.whl",
+        "sha256": "203c224d2684788ec13e5540b59d6e56684e9a349d7181eb2f9898704b026deb"
+      },
+      {
+        "path": "en_core_web_sm-3.8.0-py3-none-any.whl",
+        "url": "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+        "sha256": "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
+      }
+    ]
   }
 ]
