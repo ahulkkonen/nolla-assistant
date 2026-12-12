@@ -49,6 +49,19 @@ CARD_RE = re.compile(r"(?<![\w-])\d{4,6}(?:[ -]?\d{2,6}){1,4}(?![\w-])")
 CARD_CTX = re.compile(r"^.*?(?<![^\W_])(?:\w*kort(?:ti|i)\w*|(?:master)?cards?|visa|amex)(?![^\W_])", re.I)
 YTUNNUS_RE = re.compile(r"(?<![\w-])(\d{7})-(\d)(?![\w-])")
 YTUNNUS_CTX = re.compile(r"^.*?(?<![^\W_])(?:y[-_]?tunnu|business|vat(?![^\W_]))", re.I)
+HANDLE_ID_RE = re.compile(r"(?<![\w.@])@((?=[\w.]*[^\W\d_])[\w.]{1,29}\w)(?![\w@/(-]|\.\w)"
+                          r"|(?<![\w.-])(?<!\w/)u/(?=[\w-]*[^\W\d_])[\w-]{3,20}(?![\w/-]|\.\w)"
+                          r"|(?<![\w/-])(?=\w*[^\W\d_])(\w{3,20})#\d{4}(?![\w#])")
+HANDLE_SKIP = frozenset("""here channel everyone all
+property staticmethod classmethod dataclass override test component injectable app pytest
+media import keyframes supports layer apply tailwind use forward mixin include extend charset namespace page container
+each if else function return
+param returns type typedef template see example deprecated throws author since version link callback private public
+protected readonly async default
+entity input output autowired inject ngmodule bean column id get post put delete lru_cache cache cached_property
+abstractmethod wraps functools contextmanager""".split())
+HANDLE_ACCESSORS = frozenset(("setter", "getter", "deleter"))
+HANDLE_REF = frozenset("ticket issue bug order tilaus case tiketti item invoice lasku".split())
 
 # case order: NOM GEN PAR ADE ABL ALL INE ELA ILL (the index is the case key for surrogates).
 # Swedish names stay uninflected in Finnish text: one form for every case.
@@ -344,6 +357,17 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     for m in YTUNNUS_RE.finditer(text):
         if ytunnus_check(m[1]) == m[2] and _near(text, m.start(), m.end(), YTUNNUS_CTX):
             out.append(_cand(m, "ID", m[0]))
+    people = None
+    for m in HANDLE_ID_RE.finditer(text):
+        parts = (m[1] or "").lower().split(".")
+        if parts[0] in HANDLE_SKIP or not HANDLE_ACCESSORS.isdisjoint(parts) or (m[2] or "").lower() in HANDLE_REF:
+            continue
+        if m[1] and "." in m[1]:
+            from .gazetteer import handles
+            people = {c.start for c in handles(text)} if people is None else people
+            if m.start(1) in people:
+                continue
+        out.append(_cand(m, "ID", m[0].lower()))
     lo = 0
     for m in DOB_RE.finditer(text):
         if (f := dob_fields(m)) and f[2] <= datetime.date.today() and (

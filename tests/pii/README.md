@@ -7,12 +7,12 @@ All names are synthetic combinations of common Finnish first names and surnames.
 
 | File | Purpose |
 |---|---|
-| `corpus.jsonl` | 667 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys), c610–c633 from phase 38 PR 4 (a date of birth next to a birth word, with date decoys), c634–c667 from phase 38 PR 5 (IPv4, passport, payment card and business ID, with version, order-number and no-word decoys). Do not edit by hand. |
+| `corpus.jsonl` | 689 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys), c610–c633 from phase 38 PR 4 (a date of birth next to a birth word, with date decoys), c634–c667 from phase 38 PR 5 (IPv4, passport, payment card and business ID, with version, order-number and no-word decoys), c668–c689 from phase 38 PR 6 (social media handles, with mention, package, decorator, issue and path decoys). Do not edit by hand. |
 | `generate.py` | Hand-written source of the corpus with inline markup. Edit this file, then run it to rebuild `corpus.jsonl`. |
 | `validate.py` | Checks the corpus and prints the counts per kind and per tag. |
 | `vault-seed.json` | The 15 people that the harness registers in the vault before a run. |
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
-| `last-run.json` | The result of the last full run (2026-12-12, all 667 lines). The root `README.md` links to it. |
+| `last-run.json` | The result of the last full run (2026-12-12, all 689 lines). The root `README.md` links to it. |
 | `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
 | `compare/` | Compares `pseudo-svc` with three open PII models on REDACT. See "Comparison" below. |
 
@@ -53,6 +53,22 @@ number (13 to 19 digits with a valid Luhn check) and a business ID (Y-tunnus, wi
 word (`passi`, `passport`; a word with `kortti`, `card`, `visa`, `amex`; `y-tunnus`, `business`, `vat`) in the five
 words before or after them. No business ID range is reserved; the surrogates use bodies 9300000–9899999, because
 93–98 has not been issued and will not be for decades at the present rate.
+A social media handle is also `ID`. It needs no word and starts a word. It is `@` and 2 to 30 letters, digits, `_`
+or `.` with no `.` at the end; `u/` and 3 to 20 letters, digits, `_` or `-`; or 3 to 20 letters, digits or `_`, then
+`#` and four digits. Each name has at least one letter. A `u/` handle after a word and `/` (`src/u/utils.py`) or
+before a `/` (`/u/data/file.txt`) is skipped. A `#` handle directly after `/` or `-` (`owner/repo#1234`) or with a
+reference word as its name (`ticket`, `issue`, `bug`, `order`, `tilaus`, `case`, `tiketti`, `item`, `invoice`,
+`lasku`) is skipped. The `@` handle is skipped when a letter, a digit or `.` comes directly before the `@` (an email
+address), or when `@`, `/`, `-` or `(` comes directly after the name (an email address, a package scope, a CSS rule, a
+decorator call). It is also skipped when its first dotted part is a word in `HANDLE_SKIP` in `codes.py` (`@here`,
+`@channel`, `@everyone`, `@all`, decorators, annotations, CSS and Sass at-rules, JSDoc tags), or when a dotted part
+is `setter`, `getter` or `deleter`. Known cost: a real user whose handle is one of these words (`@test`, `@app`,
+`@page`) is not masked. A `first.last` handle with a first name and a surname stays `PERSON`, and the `@` before it
+stays. The canonical form is lower case, because the platforms ignore case: `@Kettu` and `@kettu` are one entity. The
+surrogate keeps the `@`, the `u/`, the `#` and every other character that is not a letter or a digit. It replaces
+each letter with a random lower-case letter and each digit with a random digit, and one of its letters is `å`, `ä` or
+`ö`. X, Instagram, Reddit, Discord, Slack and GitHub do not allow these letters in a name, so the surrogate is never
+a real handle there. It is also never a real handle that the vault holds for the user.
 `ORG` spans are not recall targets. They make false positives on brand names measurable.
 A `POSTCODE_CITY` span holds the postcode and the city, but only the postcode is masked: the city stays.
 

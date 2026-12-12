@@ -941,7 +941,12 @@ def test_id_surrogate_keeps_the_shape_from_a_range_no_real_value_uses(code):
             assert re.sub(r"\d", "0", s) == re.sub(r"\d", "0", code)
 
 
-@pytest.mark.parametrize("text, code", ID_TEXTS)
+HANDLE_TEXTS = [("Seuraa @tuuli_ranta92 ja", "@tuuli_ranta92"), ("Tilin @Kettu.Kuvaa julkaisut", "@Kettu.Kuvaa"),
+                ("Redditissä u/hiihtaja_92 kirjoitti", "u/hiihtaja_92"),
+                ("Discordissa olen kuutamo_kettu#4821, lisää", "kuutamo_kettu#4821")]
+
+
+@pytest.mark.parametrize("text, code", ID_TEXTS + HANDLE_TEXTS)
 def test_id_round_trip(vault, text, code):
     masked, spans = mask(vault, text)
     assert [x["kind"] for x in spans] == ["ID"] and spans[0]["surrogate"] in masked and code not in masked
@@ -954,3 +959,37 @@ def test_documentation_address_typed_by_the_user_is_the_surrogate_not_a_new_id(v
     masked, typed, collisions = M.mask_input(vault, U, "s1", f"Yhdistä osoitteeseen {surr} uudelleen.")
     assert not typed and not collisions and surr in masked
     assert unmask(vault, masked)[0] == "Yhdistä osoitteeseen 10.23.4.117 uudelleen."
+
+
+@pytest.mark.parametrize("code", [c for _, c in HANDLE_TEXTS])
+def test_handle_surrogate_keeps_the_prefix_and_the_shape(code):
+    import random
+
+    shape = lambda s: re.sub(r"\d", "0", re.sub(r"[^\W\d_]", "a", s.lower()))  # noqa: E731
+    for seed in range(50):
+        s = S.code_surrogate(random.Random(seed), "ID", code)
+        assert s.lower() != code.lower() and shape(s) == shape(code) and s.startswith("u/") == code.startswith("u/")
+        assert re.fullmatch(r"[a-zåäö0-9@#/._-]+", s) and re.search("[åäö]", s.removeprefix("u/"))
+
+
+def test_handle_surrogate_is_never_a_real_handle_of_the_user(vault, monkeypatch):
+    S.get_or_create_entity(vault, U, "ID", "@kettu_kuvaa")
+    picks = iter(["@kettu_kuvaa", "@pmxwä_wqzxt"])
+    monkeypatch.setattr(S, "code_surrogate", lambda r, kind, canonical: next(picks))
+    assert S.get_or_create_entity(vault, U, "ID", "@revontuli_8")["surrogate"] == "@pmxwä_wqzxt"
+
+
+def test_handle_without_a_letter_falls_back_to_a_placeholder(vault):
+    assert S.make_surrogate(vault, U, "ID", "u/---", 0)[3] == "placeholder"
+
+
+def test_handles_that_differ_in_case_are_one_entity(vault):
+    _, spans = mask(vault, "Kysy @Kettu_Kuvaa ja sitten @kettu_kuvaa uudelleen.")
+    assert [x["kind"] for x in spans] == ["ID", "ID"] and spans[0]["entity_id"] == spans[1]["entity_id"]
+
+
+@needs_lexicon
+def test_first_last_handle_after_an_at_sign_stays_a_person(vault):
+    masked, spans = mask(vault, "Viesti: @mikko.lahtinen hoitaa tämän, kysy myös @kettu_kuvaa.")
+    assert [(s["kind"], s["real_form"]) for s in spans] == [("PERSON", "mikko.lahtinen"), ("ID", "@kettu_kuvaa")]
+    assert masked.startswith("Viesti: @") and "lahtinen" not in masked

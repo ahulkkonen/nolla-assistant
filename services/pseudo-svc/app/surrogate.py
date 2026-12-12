@@ -6,6 +6,7 @@ import hmac
 import os
 import random
 import re
+import string
 from functools import lru_cache
 
 from . import forms
@@ -218,6 +219,18 @@ def code_surrogate(r: random.Random, kind: str, canonical: str) -> str:
             out = out[:m.start(g)] + v + out[m.end(g):]
         return out
     if kind == "ID":
+        if canonical.startswith(("@", "u/")) or "#" in canonical:
+            head = 2 if canonical.startswith("u/") else 0
+            s = canonical[:head] + re.sub(r"[^\W_]", lambda c: r.choice(
+                string.ascii_lowercase if c[0].isalpha() else string.digits), canonical[head:])
+            letters = [i for i, ch in enumerate(s) if i >= head and ch.isalpha()]
+            if not letters:
+                raise LookupError(canonical)
+            i = r.choice(letters)
+            s = s[:i] + r.choice("åäö") + s[i + 1:]
+            if s == canonical:
+                raise LookupError(canonical)
+            return s
         if IPV4_RE.fullmatch(canonical):
             return f"{r.choice(DOC_NETS)}{r.randrange(1, 255)}"
         if YTUNNUS_RE.fullmatch(canonical):
@@ -277,8 +290,13 @@ def make_surrogate(vault, user_id: str, kind: str, canonical: str, gen: int, kee
             text, infl = email_surrogate(vault, user_id, r, canonical), None
             rows = [(f, c, "") for f, c in email_forms(text)]
         else:
-            text, infl = code_surrogate(r, kind, canonical), None
+            try:
+                text, infl = code_surrogate(r, kind, canonical), None
+            except LookupError:
+                continue
             rows = [(f, c, "") for f, c in street_forms(text)] if kind == "ADDRESS" else [(text, "NOM", "")]
+            if kind == "ID" and vault.real_taken(user_id, text):
+                continue
         if len({f for f, _, _ in rows}) == len({(f, c, p) for f, c, p in rows}) or kind == "PERSON":
             if not vault.surrogate_taken(user_id, [f for f, _, p in rows if not (keep and p == "first")]):
                 return text, infl, rows, "realistic"

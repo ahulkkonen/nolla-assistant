@@ -306,3 +306,32 @@ def test_phase38_id_codes(text, code):
 ])
 def test_phase38_id_decoys(text):
     assert not [k for k in kinds(text) if k[0] == "ID"]
+
+
+@pytest.mark.parametrize("text, code", [
+    ("Seuraa @tuuli_ranta92 ja", "@tuuli_ranta92"), ("Kiitos (@revontuli_88).", "@revontuli_88"),
+    ("Tilin @kettu.kuvaa julkaisut", "@kettu.kuvaa"), ("Tili on @SaimaaSeikkailija.", "@SaimaaSeikkailija"),
+    ('{"user_handle": "@mökkiläinen_99"}', "@mökkiläinen_99"), ("user=@ab, ok", "@ab"),
+    ("https://example.social/@kettu_77 ok", "@kettu_77"), ("Redditissä u/hiihtaja_92 kirjoitti", "u/hiihtaja_92"),
+    ("Lähde: /u/sauna-filosofi", "u/sauna-filosofi"), ("Discordissa olen kuutamo_kettu#4821, lisää", "kuutamo_kettu#4821"),
+    ("Discord: Pakkanen77#0912.", "Pakkanen77#0912"),
+])
+def test_phase38_handles(text, code):
+    assert kinds(text) == [("ID", code)]
+
+
+@pytest.mark.parametrize("text", [
+    "Hei @here, palaveri", "@everyone ja @channel ja @All", "Asenna @types/node ja @scope/pkg", "@property\ndef x(self):",
+    "    @pytest.fixture\n", "@app.route('/x')", "@Input() name: string", "@Override\npublic void run()",
+    "@dataclass\nclass A:", "Kirjoita aino.lehto@yritys.fi", "x@kettu_77", "@kettu_77@example.social",
+    "C# ja #1234 ja issue #123", "nolla/sovellus#4567", "Tavataan @12:30", "@a ei", "@font-face {",
+    "src/u/utils.py", "reddit.com/u/kettu_77", "u/ab", "abc#12345", "ab#1234", "2024#1234",
+    "u/---", "u/___", "u/1234", "@media screen {", "@import url(x.css);", "@param {string} nimi", "@lru_cache\ndef f():",
+    "@Entity\nclass Asiakas:", "@nimi.setter\ndef nimi(self, v):", "ticket#1234 ja Tilaus#4821", "/u/data/file.txt",
+])
+def test_phase38_handle_decoys(text):
+    assert not [k for k in kinds(text) if k[0] == "ID"]
+
+
+def test_phase38_handle_canonical_is_lower_case():
+    assert [(c.canonical, c.surface) for c in detect("Kysy @Kettu_Kuvaa")] == [("@kettu_kuvaa", "@Kettu_Kuvaa")]

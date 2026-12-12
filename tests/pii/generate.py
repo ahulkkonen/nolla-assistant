@@ -470,7 +470,7 @@ email :: Lähetä kuittikopio {{jukka.salminen@pp.inet.fi|E}}.
 email :: Isän osoite on {{reijo.karjalainen@netti.fi|E}}.
 email,email-decoy :: Kuvatiedosto on {{logo@2x.png|!E|tiedostonimi, ei sähköposti}}, älä pienennä sitä.
 email,email-decoy :: Tallenna ikoni nimellä {{ikoni@3x.webp|!E|tiedostonimi, ei sähköposti}}.
-email,email-decoy :: Merkitse hänet ryhmäkeskusteluun muodossa {{@kirsi|!E|käyttäjätunnus ilman verkkotunnusta}}.
+email,email-decoy,id-handle :: Merkitse hänet ryhmäkeskusteluun muodossa {{@kirsi|N|||käyttäjätunnus ilman verkkotunnusta}}.
 email,multi-entity :: {{Aino Ylönen|P}} ({{aino.ylonen@gmail.com|E}}) ja {{Eero Pöyhönen|P}} ({{eero.poyhonen@outlook.com|E}}) ilmoittautuivat.
 email :: Sähköposti: {{h.virtanen-koskinen@kolumbus.fi|E}}
 email,english-mixed :: Please cc {{katja.lindqvist@tilitoimisto.fi|E}} on the invoice, kiitos.
@@ -721,6 +721,29 @@ no-pii,id-decoy :: Katso ohjeen kohta {{3.1.2.4|!N|kohta ennen pistesarjaa}} ja 
 no-pii,id-decoy :: Dokumentaation esimerkkiosoite on {{198.51.100.7|!N|RFC 5737 -dokumentaatio-osoite}}.
 no-pii,id-decoy,english-mixed :: Send a postcard to the office, reference {{4117520449106698|!N|postcard ei ole korttisana}}.
 no-pii,id-decoy,english-mixed :: My passion is travel, code {{XR5520814|!N|passion ei ole passisana}}.
+# --- phase 38 PR 6: social media handles @name, u/name and name#1234 (kind ID), with decoys (c668-c689)
+id-handle :: Seuraa minua Instagramissa: {{@tuuli_ranta92|N|||@ ja alaviiva}}, julkaisen siellä retkikuvat.
+id-handle :: Kiitos kuvasta ({{@revontuli_88|N|||sulkeissa}}).
+id-handle :: Twitterissä hän kirjoittaa nimellä {{@SaimaaSeikkailija|N|||isot alkukirjaimet}}.
+id-handle :: Tilin {{@kettu.kuvaa|N|||piste nimen sisällä}} julkaisut ovat yksityisiä.
+id-handle :: Hänen TikTok-tilinsä on {{@mökkiläinen_99|N|||ääkköset}}.
+id-handle,code-snippet :: {"user_handle": "{{@pakkasukko_7|N|||JSON-arvo}}", "followers": 412}
+id-handle,english-mixed :: Follow {{@northern.lights_hki|N|||englanninkielinen lause}} for daily photos.
+id-handle :: Redditissä käyttäjä {{u/hiihtaja_92|N|||u/-muoto}} kirjoitti ketjuun eilen.
+id-handle :: Lähde: /{{u/sauna-filosofi|N|||/u/-muoto, viiva nimessä}}
+id-handle :: Discordissa olen {{kuutamo_kettu#4821|N|||Discord-tunniste}}, lisää minut kaveriksi.
+id-handle,english-mixed :: Add me on Discord: {{Pakkanen77#0912|N|||Discord-tunniste lauseen lopussa}}.
+id-handle,chat-handle,lowercase :: Viesti kanavalla: @{{liisa.koskinen|P|Liisa Koskinen||etunimi.sukunimi on henkilö}} hoitaa tämän.
+id-handle,email :: Lähetä kuvat osoitteeseen {{aino.lehto@yritys.fi|E}}, ei tunnisteelle.
+no-pii,id-decoy :: Hei {{@here|!N|Slack-maininta kaikille}}, palaveri alkaa kymmeneltä.
+no-pii,id-decoy :: {{@everyone|!N|Discord-maininta kaikille}} muistakaa huomisen treenit ja {{@channel|!N|Slack-maininta}} myös.
+no-pii,id-decoy,code-snippet :: Asenna paketti {{@types/node|!N|npm-scope}} ennen kuin ajat buildin.
+no-pii,id-decoy,code-snippet :: {{@property|!N|Python-dekoraattori}}\ndef nimi(self):\n    return self._nimi
+no-pii,id-decoy,code-snippet :: {{@pytest.fixture|!N|pytest-dekoraattori}}\ndef asiakas():
+no-pii,id-decoy :: Projekti on kirjoitettu {{C#|!N|ohjelmointikieli}}-kielellä, ja tilauksen numero on {{#1234|!N|pelkkä numero}}.
+no-pii,id-decoy :: Korjaus on issuessa {{#123|!N|issue-viite}} ja viitteessä {{nolla/sovellus#4567|!N|repo-viite kauttaviivan jälkeen}}.
+no-pii,id-decoy :: Tavataan {{@12|!N|kellonaika}}:30 kahvilassa.
+no-pii,id-decoy,code-snippet :: Avaa tiedosto {{src/u/utils.py|!N|polku, ei Reddit-tunnus}} ja korjaa tuonti.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -800,7 +823,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 667, len(recs)
+    assert len(recs) == 689, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")
