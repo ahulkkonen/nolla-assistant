@@ -637,6 +637,30 @@ all-caps,surname-comma-first,three-part-name :: HAKEMUS: {{VIRTANEN, SARI ANNELI
 all-caps :: Lähettäjä: {{MIKKO LAHTINEN|P|Mikko Lahtinen||isot kirjaimet}}, Helsinki
 all-caps,no-pii :: OSIO C — {{UUSI OSOITE|!P|otsikko isoin kirjaimin, ei henkilö}}
 no-pii,place-vs-surname :: Kävin {{Pasilan|!P|kaupunginosa, ei sukunimi}} poliisiasemalla hakemassa passin.
+# --- phase 38 PR 3: hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix (c587-c609)
+hetu-invalid,hetu-cue :: Asiakkaan hlö-tunnus: {{120571-123X|H|||väärä tarkistemerkki, lyhenne hlö-tunnus}}, tarkista se rekisteristä.
+hetu-invalid,hetu-cue :: Lomakkeen kenttä htunnus: {{030689-456A|H|||väärä tarkistemerkki, lyhenne htunnus}}
+hetu-invalid,hetu-cue :: mun henkkari on {{170392-218B|H|||väärä tarkistemerkki, puhekieli henkkari}} jos tarviit sitä
+hetu-invalid,hetu-cue :: Henkilönumero {{250780-347C|H|||väärä tarkistemerkki, henkilönumero}} löytyy hakemuksen ensimmäiseltä sivulta.
+hetu-invalid,hetu-cue,code-snippet :: {"customer": 4471, "national_id": "{{081166-509D|H|||väärä tarkistemerkki, JSON-avain national_id}}"}
+hetu-invalid,hetu-cue,code-snippet :: [12:04:51] WARN check failed: personal_id={{140974-632E|H|||väärä tarkistemerkki, avain personal_id}} status=rejected
+hetu-invalid,hetu-cue,code-snippet :: {"tax_id": "{{291283-771F|H|||väärä tarkistemerkki, JSON-avain tax_id}}", "country": "FI"}
+hetu-invalid,hetu-cue,english-mixed :: SSN: {{061055-884H|H|||väärä tarkistemerkki, lyhenne SSN}} (asiakkaan oma ilmoitus)
+hetu-invalid,hetu-lookback,english-mixed :: SSN on file for the new hire, as given on the form, is {{220795-415J|H|||väärä tarkistemerkki, SSN yli viiden sanan päässä}}, please add it to payroll.
+hetu-invalid,hetu-lookback :: Henkilötunnus, jonka asiakas antoi puhelimessa eilen illalla, on {{190688-326K|H|||väärä tarkistemerkki, hetu-sana seitsemän sanaa ennen}}.
+hetu-invalid,no-pii,english-mixed :: Order {{110298-553L|!H|väärä tarkistemerkki, ei hetu-sanaa}} shipped today from the warehouse.
+hetu-invalid,hetu-lookback,no-pii :: Henkilötunnus pyydettiin vain kerran rekisteröinnin yhteydessä. Sen jälkeen asiakas on asioinut meillä useasti, viimeksi toukokuussa, kun hän vaihtoi liittymän ja tilasi uuden reitittimen kotiinsa. Tilauksen viite on {{140266-123P|!H|väärä tarkistemerkki, hetu-sana yli 150 merkin päässä}}.
+address-housing-company :: Uusi osoitteeni on {{As Oy Kuusikallio|A|||taloyhtiö kadun edessä}}, {{Haapakuja 3 B 9|A}}, {{02180 Espoo|Z}}.
+address-housing-company :: Laskutusosoite: {{Asunto Oy Pihlajarinne|A|||taloyhtiö kadun edessä}}, {{Lehtikuja 2 A 4|A}}, {{33720 Tampere|Z}}
+address-housing-company,swedish-finnish :: Leveransadress: {{Bostads Ab Ekudden|A|||taloyhtiö kadun edessä}}, {{Kyrkvägen 4 B 6|A}}, {{02400 Kyrkslätt|Z}}.
+address-housing-company,address-inflected :: Toimitus menee {{Kiinteistö Oy Kivilinna|A|||kiinteistöyhtiö kadun edessä}}, {{Tehtaankadulle 8|A|Tehtaankatu 8||allatiivi}}, {{15140 Lahti|Z}}.
+address-multi-word,street-suffix-katu :: Toimisto on {{Albert Edelfeltin katu 4|A}}, {{00250 Helsinki|Z}}, toinen kerros.
+address-multi-word,address-inflected,street-suffix-katu :: Kokous pidetään torstaina {{Elias Lönnrotin kadulla 6|A|Elias Lönnrotin katu 6||adessiivi}}.
+address-no-suffix :: Postiosoite: {{Ruusula 4 C 11|A}}, {{02200 Espoo|Z}}.
+address-no-suffix :: Toimitus osoitteeseen {{Visiopolis 3|A}}, {{00140 Helsinki|Z}}, kiitos.
+no-pii,address-decoy,company-form :: {{As Oy Pajulinna|!A|taloyhtiö ilman katuosoitetta}} piti yhtiökokouksen tiistaina.
+address-decoy :: Liikennetiedote: {{Valtatie 4|!A|tienumero, ei osoite}}, {{99870 Inari|Z|99870 Inari||postinumero ilman katua}} on suljettu kolarin takia.
+no-pii,address-decoy :: Kuljimme {{Pyhiinvaeltajien tietä 3|!A|lukumäärä, ei osoite}} päivää ja yövyimme teltoissa.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -716,7 +740,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 586, len(recs)
+    assert len(recs) == 609, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")

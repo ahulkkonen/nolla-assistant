@@ -9,8 +9,8 @@ import re
 from functools import lru_cache
 
 from . import forms
-from .detect.codes import (STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH, email_forms, hetu_check_char,
-                           luhn_ok)
+from .detect.codes import (HOUSING, STREET_MULTI_RE, STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH, email_forms,
+                           hetu_check_char, luhn_ok)
 from .detect.gazetteer import COMMON_NAME_COUNT, common_word, names, place, readings
 from .vault import SurrogateConflict
 
@@ -168,13 +168,13 @@ def luhn_complete(body: str) -> str:
 
 def street_forms(street: str) -> list[tuple[str, str]]:
     """'Pihlajakatu 17' -> [(form, 'S<i>')] for every case of the suffix class."""
-    m = STREET_RE.fullmatch(street)
+    m = STREET_RE.fullmatch(street) or STREET_MULTI_RE.fullmatch(street)
     if not m:
         return [(street, "S0")]
     cls = SUFFIX_CASE[m.group(2)][0]
     out = {}  # a Swedish name has one form for every case: keep the first
     for i, suf in enumerate(STREET_SUFFIX[cls].split()):
-        out.setdefault(m.group(1) + suf + m.group(3), f"S{i}")
+        out.setdefault(street[:m.start(2)] + suf + m.group(3), f"S{i}")
     return list(out.items())
 
 
@@ -203,7 +203,9 @@ def code_surrogate(r: random.Random, kind: str, canonical: str) -> str:
     if kind == "POSTCODE_CITY":
         return canonical[0] + "99" + _digits(r, 2)
     if kind == "ADDRESS":
-        m = STREET_RE.fullmatch(canonical)
+        if prefix := HOUSING.match(canonical):
+            return f"{prefix.group(0)} {r.choice([s for s in FAKE_STREETS if s not in canonical.split()])}"
+        m = STREET_RE.fullmatch(canonical) or STREET_MULTI_RE.fullmatch(canonical)
         cls = SUFFIX_CASE[m.group(2)][0] if m else "katu"
         rest = m.group(3).strip() if m else "1"
         num = str(r.randrange(1, 60))

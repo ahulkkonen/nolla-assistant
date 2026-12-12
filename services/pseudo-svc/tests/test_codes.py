@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from app.detect import gazetteer
@@ -157,3 +159,80 @@ def test_phase12_suffix_classes_keep_their_case_index():
     old = ("katu", "tie", "kuja", "polku", "väylä", "kaari", "rinne", "raitti", "ranta", "tori", "aukio")
     before = {f: (c, i) for c in old for i, f in enumerate(STREET_SUFFIX[c].split())}  # the phase-3 table
     assert all(SUFFIX_CASE[f] == v for f, v in before.items())
+
+
+@pytest.mark.parametrize("text", ["hlö-tunnus 150387-9452", "htunnus: 150387-9452", "mun henkkari on 150387-9452",
+                                  "Henkilönumero 150387-9452", '{"national_id": "150387-9452"}',
+                                  "personal_id=150387-9452", '"tax_id": "150387-9452"', "SSN: 150387-9452"])
+def test_phase38_hetu_cue_words(text):
+    assert kinds(text) == [("HETU", "150387-9452")]
+
+
+@pytest.mark.parametrize("text", ["taxidermy 150387-9452", "Social security number 150387-9452",
+                                  "tax id 150387-9452", "ssnet 150387-9452"])
+def test_phase38_english_words_are_no_hetu_cue(text):
+    assert kinds(text) == []
+
+
+def test_phase38_hetu_word_further_back_needs_a_real_date():
+    filler = " ".join(["sana"] * 12)
+    assert kinds(f"SSN {filler} 150387-9452") == [("HETU", "150387-9452")]
+    assert kinds(f"Henkilötunnus, {filler}: 150387-9452") == [("HETU", "150387-9452")]
+    assert kinds(f"Henkilötunnus, {filler}: 310287-9452") == []  # 31 February
+    assert kinds("Henkilötunnus " + "sana " * 30 + "150387-9452") == []  # more than 150 characters back
+    assert kinds("Order 150387-9452 shipped") == []
+
+
+def test_phase38_look_back_starts_at_a_whole_word():
+    text = "kassahetu " + "sana " * 29 + "150387-9452"
+    assert text.index("hetu") == len(text) - len("150387-9452") - 150  # the window starts inside "kassahetu"
+    assert kinds(text) == []
+
+
+def test_phase38_housing_company_is_its_own_span():
+    assert kinds("Osoite: As Oy Kuusikallio, Haapakuja 3 B 9, 02180 Espoo.") == [
+        ("ADDRESS", "Haapakuja 3 B 9"), ("ADDRESS", "As Oy Kuusikallio"), ("POSTCODE_CITY", "02180")]
+    assert ("ADDRESS", "Asunto Oy Pihlajarinne") in kinds("Asunto Oy Pihlajarinne\nLehtikuja 2 A 4\n33720 Tampere")
+    assert not [k for k in kinds("As Oy Pajulinna piti yhtiökokouksen.") if k[0] == "ADDRESS"]
+
+
+def test_phase38_multi_word_street():
+    found = [(c.surface, c.canonical) for c in detect("Kokous on Elias Lönnrotin kadulla 6.")]
+    assert found == [("Elias Lönnrotin kadulla 6", "Elias Lönnrotin katu 6")]
+    assert kinds("Asun Lönnrotin katu 4 ja työskentelen Albert Edelfeltin katu 2 vieressä.") == [
+        ("ADDRESS", "Lönnrotin katu 4"), ("ADDRESS", "Albert Edelfeltin katu 2")]  # a verb is no first name
+    assert not [k for k in kinds("Valtatie 4, 99870 Inari") if k[0] == "ADDRESS"]
+
+
+@pytest.mark.skipif(gazetteer._voikko() is None, reason="the counted-word check needs Voikko (the Docker image)")
+def test_phase38_multi_word_street_before_a_counted_word():
+    assert not kinds("Kuljimme Pyhiinvaeltajien tietä 3 päivää.")
+
+
+def test_phase38_street_without_a_suffix_needs_a_postcode():
+    assert kinds("Postiosoite: Ruusula 4 C 11, 02200 Espoo.") == [
+        ("ADDRESS", "Ruusula 4 C 11"), ("POSTCODE_CITY", "02200")]
+    assert kinds("Ruusula 4 C 11 on kaunis.") == []
+
+
+@pytest.mark.skipif(gazetteer._voikko() is None, reason="the common-word check needs Voikko (the Docker image)")
+@pytest.mark.parametrize("text", ["Kerroin 5, 00100 Helsinki", "Summa 100, 00100 Helsinki",
+                                  "Pekka Virtanen 3, 00100 Helsinki"])
+def test_phase38_street_without_a_suffix_decoys(text):
+    assert not [k for k in kinds(text) if k[0] == "ADDRESS"]
+
+
+@pytest.mark.parametrize("text", ["Muutan: As Oy Kuusikallio, Haapakujalle 3 B 9.",
+                                  "As Oy Kuusikallio\nHaapakuja 3 B 9\n02180 Espoo",
+                                  "As Oy Kuusikallio,   Haapakuja 3 B 9  ja Elias Lönnrotin kadulla 6."])
+def test_phase38_housing_company_and_multi_word_street_round_trip(vault, text):
+    from app import mask as M
+
+    masked, spans = M.mask(vault, "u", "s", text)
+    assert not [w for w in ("Kuusikallio", "Haapakuja 3 B 9", "Haapakujalle 3 B 9", "Lönnrot") if w in masked], masked
+    assert re.search(r"As Oy [A-ZÅÄÖ]\w+(,|\n)", masked), masked
+    assert M.unmask(vault, "u", masked)[0] == text
+    if "kujalle" in text:
+        assert re.search(r"[A-ZÅÄÖ]\w+kujalle \d+ B \d+\.", masked), masked
+    if "kadulla" in text:
+        assert re.search(r"[A-ZÅÄÖ]\w+kadulla \d+\.", masked), masked

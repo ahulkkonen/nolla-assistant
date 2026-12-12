@@ -7,12 +7,12 @@ All names are synthetic combinations of common Finnish first names and surnames.
 
 | File | Purpose |
 |---|---|
-| `corpus.jsonl` | 586 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy). Do not edit by hand. |
+| `corpus.jsonl` | 609 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys). Do not edit by hand. |
 | `generate.py` | Hand-written source of the corpus with inline markup. Edit this file, then run it to rebuild `corpus.jsonl`. |
 | `validate.py` | Checks the corpus and prints the counts per kind and per tag. |
 | `vault-seed.json` | The 15 people that the harness registers in the vault before a run. |
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
-| `last-run.json` | The result of the last full run (2026-12-10, all 586 lines). The root `README.md` links to it. |
+| `last-run.json` | The result of the last full run (2026-12-12, all 609 lines). The root `README.md` links to it. |
 | `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
 | `compare/` | Compares `pseudo-svc` with three open PII models on REDACT. See "Comparison" below. |
 

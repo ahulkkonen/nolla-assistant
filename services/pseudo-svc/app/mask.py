@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from . import forms
 from .detect import codes, gazetteer, ner, trie_pattern, vault_rec
-from .detect.codes import SUFFIX_CASE, STREET_RE, email_case
+from .detect.codes import SUFFIX_CASE, STREET_MULTI_RE, STREET_RE, email_case
 from .detect.gazetteer import cap
 from .detect.resolve import PENDING_BELOW, resolve
 from .surrogate import ensure_self, get_or_create_entity, part_kind, person_parts, surrogate_form, upgrade_first
@@ -103,7 +103,7 @@ def _pieces(vault, user_id: str, c, e) -> list[tuple[int, int, str]]:
             out.append((p["start"], p["end"], surrogate_form(e, p["part"], case)))
         return out
     if e["kind"] == "ADDRESS":
-        m = STREET_RE.match(c.surface[:1].upper() + c.surface[1:])
+        m = STREET_RE.match(c.surface[:1].upper() + c.surface[1:]) or STREET_MULTI_RE.match(c.surface)
         case = f"S{SUFFIX_CASE[m.group(2)][1]}" if m else None
         return [(c.start, c.end, surrogate_form(e, "", case) + (c.surface[m.end(3):] if m else ""))]
     if e["kind"] == "EMAIL":  # x@firma.fi:hin -> y@example-3.invalid:iin; an unknown ending stays as typed

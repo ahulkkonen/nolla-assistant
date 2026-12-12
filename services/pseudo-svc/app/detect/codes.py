@@ -12,7 +12,9 @@ from . import Candidate
 HETU_CHECK = "0123456789ABCDEFHJKLMNPRSTUVWXY"
 CENTURY = {"+": 1800, **{c: 1900 for c in "-YXWVU"}, **{c: 2000 for c in "ABCDEF"}}
 HETU_RE = re.compile(r"(?<![\w-])(\d{6})([-+A-FU-Y])(\d{3})([0-9A-Y])(?![\w-])", re.I)
-HETU_CTX = re.compile(r"^.*?(?<![^\W_])(hetu|henkil[öo]tunnu|sotu)", re.I)
+HETU_CTX = re.compile(r"^.*?(?<![^\W_])(hetu|henkil[öo]tunnu|sotu|hl[öo]-?tunnu|htunnu|henkkari|henkil[öo]numero|"
+                      r"(?:national_?id|personal_?id|tax_?id|ssn)(?![^\W_]))", re.I)
+HETU_BACK = 150
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){3,8}\b")
 BBAN_RE = re.compile(r"(?<![\w-])(\d{6}-\d{2,8}|\d{14})(?![\w-])")
 BBAN_CTX = re.compile(r"^(tilinumero|tili|iban|pankkitili)", re.I)
@@ -62,6 +64,11 @@ STREET_RE = re.compile(
     rf"\b((?:(?:Vanha|Uusi|Iso|Pikku|Pieni|Ylä|Ala|Itäinen|Läntinen|Pohjoinen|Eteläinen) )?"
     rf"[A-ZÅÄÖ][a-zåäö]*(?:-[a-zåäö]*)*?)({_suf}){_NUM}"
 )
+STREET_MULTI_RE = re.compile(rf"\b((?:[A-ZÅÄÖ][a-zåäö]+ )?[A-ZÅÄÖ][a-zåäö]+n) ({_suf}){_NUM}")
+STREET_BARE_RE = re.compile(rf"\b([A-ZÅÄÖ][a-zåäö]{{2,}}){_NUM}(?=,?\s+\d{{5}}\s+[A-ZÅÄÖ])")
+HOUSING = re.compile(r"As(?:unto)? ?Oy|Bostads ?Ab|Kiinteistö ?Oy")
+HOUSING_RE = re.compile(rf"\b(?:{HOUSING.pattern})(?: [A-ZÅÄÖ][\w-]*){{1,3}}(?=,?\s+\Z)")
+PREV_WORD = re.compile(r"([A-ZÅÄÖ][a-zåäö]+) \Z")
 # plain text typed on a phone: "asun koivukuja 7 b 12"
 STREET_LOWER_RE = re.compile(rf"(?<![\w-])([a-zåäö][a-zåäö]*(?:-[a-zåäö]*)*?)({_suf}){_NUM}")
 # road numbers, not addresses: Valtatie 4, Kantatie 51:lle
@@ -111,18 +118,18 @@ def locality(word: str) -> str | None:
     return None
 
 
-def hetu_valid(code: str) -> bool:
-    m = HETU_RE.fullmatch(code)
-    if not m:
-        return False
-    date, sep, num, check = m.group(1), m.group(2).upper(), m.group(3), m.group(4).upper()
-    if int(num) < 2:
-        return False
+def hetu_date(m: re.Match) -> bool:
+    date, sep = m.group(1), m.group(2).upper()
     try:
         datetime.date(CENTURY[sep] + int(date[4:]), int(date[2:4]), int(date[:2]))
     except ValueError:
         return False
-    return HETU_CHECK[int(date + num) % 31] == check
+    return int(m.group(3)) >= 2
+
+
+def hetu_valid(code: str) -> bool:
+    m = HETU_RE.fullmatch(code)
+    return bool(m) and hetu_date(m) and HETU_CHECK[int(m.group(1) + m.group(3)) % 31] == m.group(4).upper()
 
 
 def hetu_check_char(date_num: str) -> str:
@@ -156,6 +163,14 @@ def luhn_ok(digits: str) -> bool:
 
 def iban_check_digits(bban: str) -> str:
     return f"{98 - int(bban + '151800') % 97:02d}"
+
+
+def _hetu_back(text: str, start: int) -> bool:
+    s = max(0, start - HETU_BACK)
+    words = text[s:start].split()
+    if s and not text[s - 1].isspace() and not text[s].isspace():
+        words = words[1:]
+    return bool(HETU_CTX.match(" ".join(words)))
 
 
 def _cand(m, kind, canonical, score=1.0, group=0):
@@ -199,11 +214,17 @@ def _counted(text: str, end: int) -> bool:
 
 
 def streets(text: str, lower: bool = False) -> list[Candidate]:
+    from .gazetteer import common_word, counted, first_last
+
     out = []
-    for rx in (STREET_RE, STREET_LOWER_RE) if lower else (STREET_RE,):
+    for rx in (STREET_RE, STREET_MULTI_RE, STREET_LOWER_RE) if lower else (STREET_RE, STREET_MULTI_RE):
         for m in rx.finditer(text):
             cls = SUFFIX_CASE[m.group(2)][0]
-            name = m.group(1)[:1].upper() + m.group(1)[1:]
+            start = m.start()
+            first = m.group(1).split()[0]
+            if rx is STREET_MULTI_RE and first != m.group(1) and first_last(first)[0] != first:
+                start += len(first) + 1
+            name = text[start].upper() + text[start + 1:m.end(1)]
             num = re.match(r"\s\d+", m.group(3))
             if name.lower() + cls in ROADS or num and UNIT_RE.match(text, m.start(3) + num.end()):
                 continue
@@ -211,8 +232,23 @@ def streets(text: str, lower: bool = False) -> list[Candidate]:
             if rx is STREET_LOWER_RE and (not num or bare and not PHRASE_END.match(text, m.end())
                                           and _counted(text, m.end())):
                 continue
-            out.append(Candidate(m.start(), m.end(), "ADDRESS", name + STREET_SUFFIX[cls].split()[0]
-                                 + m.group(3).split(":")[0], "codes", 1.0, m.group(0)))
+            if rx is STREET_MULTI_RE and bare and (w := NEXT_WORD.match(text, m.end())) and counted(w.group(1).lower()):
+                continue
+            out.append(Candidate(start, m.end(), "ADDRESS", name + text[m.end(1):m.start(2)]
+                                 + STREET_SUFFIX[cls].split()[0] + m.group(3).split(":")[0], "codes", 1.0,
+                                 text[start:m.end()]))
+    for m in STREET_BARE_RE.finditer(text):
+        num = re.match(r"\s\d+", m.group(2))
+        prev = PREV_WORD.search(text, max(0, m.start() - WINDOW), m.start())
+        if STREET_RE.match(m.group(0)) or UNIT_RE.match(text, m.start(2) + num.end()) or common_word(m.group(1)) \
+                or prev and first_last(prev.group(1))[0] and first_last(m.group(1))[1] \
+                or any(c.start <= m.start() < c.end for c in out):
+            continue
+        out.append(Candidate(m.start(), m.end(), "ADDRESS", m.group(1) + m.group(2).split(":")[0], "codes", 1.0,
+                             m.group(0)))
+    for c in list(out):
+        if h := HOUSING_RE.search(text, max(0, c.start - WINDOW), c.start):
+            out.append(_cand(h, "ADDRESS", h.group(0)))
     return out
 
 
@@ -221,7 +257,7 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     for m in HETU_RE.finditer(text):
         if hetu_valid(m.group(0)):
             out.append(_cand(m, "HETU", m.group(0).upper()))
-        elif _near(text, m.start(), m.end(), HETU_CTX):
+        elif _near(text, m.start(), m.end(), HETU_CTX) or hetu_date(m) and _hetu_back(text, m.start()):
             out.append(_cand(m, "HETU", m.group(0).upper(), 0.9))
     for m in IBAN_RE.finditer(text):
         groups = m.group(0).split(" ")
