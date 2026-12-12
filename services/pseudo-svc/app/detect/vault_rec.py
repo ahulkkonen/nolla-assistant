@@ -10,7 +10,7 @@ from .gazetteer import (LOWER_STOP, MIN_FIRST_COUNT, MIN_SURNAME_COUNT, _count, 
 
 NAMES = ("PERSON", "SELF")
 MAX_FORM = 256  # longer stored forms are never matched (bounds the trie)
-compiles = 0  # full-vault matcher compiles (tests assert how many a request costs)
+compiles = 0  # regex compiles of the vault matchers (tests assert how many a request costs)
 
 
 @lru_cache(maxsize=1)
@@ -25,8 +25,15 @@ def _compile(table):
     return re.compile(r"(?<![\w-])(?:" + trie_pattern(table) + r")(?![\w])") if table else None
 
 
+@lru_cache(maxsize=8)
+def _multi(forms: frozenset):
+    global compiles
+    compiles += 1
+    return _compile(forms)
+
+
 def matcher(vault, user_id: str, side: str = "real"):
-    """(compiled regex, form -> [(entity_id, part, analysis, kind)]) for one side of the vault, cached per version.
+    """(finder, form -> [(entity_id, part, analysis, kind)]) for one side of the vault, cached per version.
     The real side also holds the lower-case variant of every name form (laura, aholan); detect() uses
     the variants only for plain text. Stored name forms are always capitalised, so a lower-case
     name key is always a variant."""
@@ -35,15 +42,13 @@ def matcher(vault, user_id: str, side: str = "real"):
     hit = cache.get((user_id, side))
     if hit and hit[0] == ver:
         return hit[1], hit[2]
-    global compiles
     table = defaultdict(list)
     for form, eid, part, analysis, kind in vault.all_forms(user_id, side):
         if len(form) <= MAX_FORM:
             table[form].append((eid, part, analysis, kind))
             if side == "real" and kind in NAMES and form.lower() != form:
                 table[form.lower()].append((eid, part, analysis, kind))
-    compiles += 1
-    rx = _compile(table)
+    rx = _Finder(table) if table else None
     cache[(user_id, side)] = (ver, rx, table)
     return rx, table
 
@@ -63,14 +68,19 @@ class _Hit:
 
 
 class _Finder:
-    """finditer() over a few entities' forms: a token scan for single-word forms (no regex compile, which
-    dominates when a request brings many new people), a small regex for forms with spaces."""
+    """finditer() over vault forms: a token scan for single-token forms and email forms (no regex compile,
+    which dominates when a request brings many new people or addresses), a regex for the other forms,
+    compiled once per set of such forms. Overlapping hits keep the leftmost, then the longest."""
 
     TOKEN = re.compile(r"(?<![\w-])\w[\w-]*")
+    MAIL = re.compile(r"[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+(?::\w+)?")
+    MAIL_AT = re.compile(r"(?<![\w-])(?=(" + MAIL.pattern + "))")
 
-    def __init__(self, table):
-        self.words = {f for f in table if not re.search(r"\s", f)}
-        self.multi = _compile({f: v for f, v in table.items() if f not in self.words})
+    def __init__(self, table, compile=_multi):
+        self.words = {f for f in table if self.TOKEN.fullmatch(f) or self.MAIL.fullmatch(f)}
+        multi = frozenset(f for f in table if f not in self.words)
+        self.multi = compile(multi) if multi else None
+        self.mail = any("@" in f for f in self.words)
 
     def finditer(self, text: str):
         hits = []
@@ -81,9 +91,24 @@ class _Finder:
                     hits.append(_Hit(tok, m.start(), m.start() + len(tok)))
                     break
                 tok = tok.rpartition("-")[0]  # "Virtanen-niminen": the form may end at a hyphen
+        end = 0
+        for m in self.MAIL_AT.finditer(text) if self.mail and "@" in text else ():
+            cand, at = m.group(1), m.group(1).index("@")
+            if m.start() < end:
+                continue
+            for j in range(len(cand), at, -1):
+                if (j == len(cand) or not (cand[j].isalnum() or cand[j] == "_")) and cand[:j] in self.words:
+                    hits.append(_Hit(cand[:j], m.start(), m.start() + j))
+                    end = m.start() + j
+                    break
         if self.multi:
             hits += [_Hit(m.group(0), m.start(), m.end()) for m in self.multi.finditer(text)]
-        return sorted(hits, key=_Hit.start)
+        out, end = [], 0
+        for h in sorted(hits, key=lambda h: (h.s, -h.e)):
+            if h.s >= end:
+                out.append(h)
+                end = h.e
+        return out
 
 
 def scoped(vault, user_id: str, entity_ids, lower: bool = False) -> tuple:
@@ -99,7 +124,7 @@ def scoped(vault, user_id: str, entity_ids, lower: bool = False) -> tuple:
                 table[r["form"]].append(row)
                 if lower and kinds[eid] in NAMES and r["form"].lower() != r["form"]:
                     table[r["form"].lower()].append(row)
-    return _Finder(table), table
+    return _Finder(table, _multi.__wrapped__), table
 
 
 def detect(text: str, ctx) -> list[Candidate]:

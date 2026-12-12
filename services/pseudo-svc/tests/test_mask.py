@@ -233,6 +233,37 @@ def test_ten_new_people_compile_the_matcher_at_most_twice(vault):
     assert "Virtan" not in masked and "Korhon" not in masked
 
 
+def test_new_single_word_people_cause_no_compile_after_the_first_request(vault):
+    from app.detect import vault_rec
+
+    names = [f"{a}{b}nen" for a in ("Kvarte", "Lummo", "Sarvo", "Vesko", "Kirmo") for b in "abcdefghij"]
+    mask(vault, "Aloitetaan.")
+    before = vault_rec.compiles
+    for i, name in enumerate(names):
+        S.get_or_create_entity(vault, U, "PERSON", name)
+        assert name not in mask(vault, f"Puhuin {name} kanssa.", f"s{i}")[0]
+    assert vault_rec.compiles == before
+
+
+def test_full_vault_matcher_finds_forms_that_are_not_one_token(vault):
+    from app.detect import vault_rec
+
+    S.get_or_create_entity(vault, U, "PERSON", "Mikko Virtanen")
+    mask(vault, "Posti matti.v@example.com, osoite Mannerheimintie 5.")
+    rx, table = vault_rec.matcher(vault, U)
+    found = [m.group(0) for m in rx.finditer("Matti (matti.v@example.com) asuu Mannerheimintie 5. Virtanen-niminen.")]
+    assert found == ["matti.v@example.com", "Mannerheimintie 5", "Virtanen"]
+    found = [m.group(0) for m in rx.finditer("Vastaa matti.v@example.com:iin tai matti.v@example.com:xyz.")]
+    assert found == ["matti.v@example.com:iin", "matti.v@example.com"]
+    trie = vault_rec._compile(table)
+    for t in ("a.matti.v@example.com.fi", "matti.v@example.com-x Mannerheimintie 5B", "virtanen-Virtanen matti.v@example.comx",
+              "Mikko Virtasen-niminen, +matti.v@example.com:ille."):
+        assert [(m.start(), m.end()) for m in rx.finditer(t)] == [(m.start(), m.end()) for m in trie.finditer(t)]
+    eid = vault.find(U, ("EMAIL",), "matti.v@example.com")["id"]
+    rx, _ = vault_rec.scoped(vault, U, (eid,))
+    assert [m.group(0) for m in rx.finditer("Kopio: matti.v@example.com")] == ["matti.v@example.com"]
+
+
 def _entities(v) -> int:
     return v.q("SELECT count(*) FROM entity WHERE user_id=?", (U,))[0][0]
 
