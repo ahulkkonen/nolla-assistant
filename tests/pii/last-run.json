@@ -1,7 +1,7 @@
 {
-  "url": "http://127.0.0.1:18004",
+  "url": "http://127.0.0.1:18005",
   "seeded_via": "vault/seed",
-  "lines": 633,
+  "lines": 667,
   "person_mentions": {
     "vault_known": 151,
     "unseen": 291
@@ -31,6 +31,11 @@
     "IBAN": {
       "found": 29,
       "total": 29,
+      "recall": 1.0
+    },
+    "ID": {
+      "found": 18,
+      "total": 18,
       "recall": 1.0
     },
     "PERSON": {
@@ -95,6 +100,11 @@
       "predicted": 29,
       "precision": 1.0
     },
+    "ID": {
+      "tp": 18,
+      "predicted": 18,
+      "precision": 1.0
+    },
     "PERSON": {
       "tp": 440,
       "predicted": 444,
@@ -118,32 +128,32 @@
   },
   "by_detector": {
     "codes": {
-      "predicted": 336,
-      "tp": 336,
+      "predicted": 354,
+      "tp": 354,
       "precision": 1.0,
-      "gold_found_first": 336,
-      "recall_share": 0.4297
+      "gold_found_first": 354,
+      "recall_share": 0.4425
     },
     "gazetteer": {
       "predicted": 183,
       "tp": 182,
       "precision": 0.9945,
       "gold_found_first": 182,
-      "recall_share": 0.2327
+      "recall_share": 0.2275
     },
     "ner": {
       "predicted": 2,
       "tp": 2,
       "precision": 1.0,
       "gold_found_first": 2,
-      "recall_share": 0.0026
+      "recall_share": 0.0025
     },
     "vault": {
       "predicted": 259,
       "tp": 256,
       "precision": 0.9884,
       "gold_found_first": 256,
-      "recall_share": 0.3274
+      "recall_share": 0.32
     }
   },
   "thresholds": {
@@ -173,6 +183,11 @@
       "pass": true
     },
     "DOB": {
+      "min": 1.0,
+      "value": 1.0,
+      "pass": true
+    },
+    "ID": {
       "min": 1.0,
       "value": 1.0,
       "pass": true
@@ -213,6 +228,11 @@
       "pass": true
     },
     "precision DOB": {
+      "min": 1.0,
+      "value": 1.0,
+      "pass": true
+    },
+    "precision ID": {
       "min": 1.0,
       "value": 1.0,
       "pass": true

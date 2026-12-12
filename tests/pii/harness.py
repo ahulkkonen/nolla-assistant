@@ -22,9 +22,9 @@ HERE = Path(__file__).resolve().parent
 CODE_KINDS = {"HETU", "IBAN", "PHONE"}
 # Gate (docs/decisions/phase-12-pseudo.md, raised in phase-33-recall.md to the measured floor, rounded down to a
 # whole percent): recall per group, precision per predicted kind.
-THRESHOLDS = {"codes": 1.0, "PERSON": 0.99, "EMAIL": 1.0, "ADDRESS": 1.0, "POSTCODE_CITY": 1.0, "DOB": 1.0}
+THRESHOLDS = {"codes": 1.0, "PERSON": 0.99, "EMAIL": 1.0, "ADDRESS": 1.0, "POSTCODE_CITY": 1.0, "DOB": 1.0, "ID": 1.0}
 PRECISION_MIN = {"PERSON": 0.99, "EMAIL": 1.0, "ADDRESS": 1.0, "POSTCODE_CITY": 1.0, "HETU": 1.0, "IBAN": 1.0,
-                 "PHONE": 1.0, "DOB": 1.0}
+                 "PHONE": 1.0, "DOB": 1.0, "ID": 1.0}
 # Not recall targets: brand names. A prediction that overlaps only these is a false positive.
 NOT_TARGETS = {"ORG"}
 

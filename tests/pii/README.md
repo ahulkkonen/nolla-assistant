@@ -7,12 +7,12 @@ All names are synthetic combinations of common Finnish first names and surnames.
 
 | File | Purpose |
 |---|---|
-| `corpus.jsonl` | 633 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys), c610–c633 from phase 38 PR 4 (a date of birth next to a birth word, with date decoys). Do not edit by hand. |
+| `corpus.jsonl` | 667 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys), c610–c633 from phase 38 PR 4 (a date of birth next to a birth word, with date decoys), c634–c667 from phase 38 PR 5 (IPv4, passport, payment card and business ID, with version, order-number and no-word decoys). Do not edit by hand. |
 | `generate.py` | Hand-written source of the corpus with inline markup. Edit this file, then run it to rebuild `corpus.jsonl`. |
 | `validate.py` | Checks the corpus and prints the counts per kind and per tag. |
 | `vault-seed.json` | The 15 people that the harness registers in the vault before a run. |
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
-| `last-run.json` | The result of the last full run (2026-12-12, all 633 lines). The root `README.md` links to it. |
+| `last-run.json` | The result of the last full run (2026-12-12, all 667 lines). The root `README.md` links to it. |
 | `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
 | `compare/` | Compares `pseudo-svc` with three open PII models on REDACT. See "Comparison" below. |
 
@@ -42,9 +42,17 @@ PSEUDO_URL=http://pseudo-svc:8000 python3 -I tests/pii/harness.py
 
 ## Kinds
 
-`PERSON`, `HETU`, `IBAN`, `PHONE`, `ADDRESS`, `POSTCODE_CITY`, `PLATE`, `EMAIL`, `DOB`, `ORG`.
+`PERSON`, `HETU`, `IBAN`, `PHONE`, `ADDRESS`, `POSTCODE_CITY`, `PLATE`, `EMAIL`, `DOB`, `ID`, `ORG`.
 `DOB` is a date of birth: a past date with a birth word (`syntynyt`, `syntymäaika`, `born`, `DOB`) in the five words
 before it and no other date between them, or in the word directly after it, or with `s.` directly before it.
+`ID` is an identifier code. An IPv4 address needs no word. It is skipped when its first octet is 0, 127 or 255, when
+it is in a documentation range of RFC 5737, when `/` and a digit follow it (a network), when it is part of a longer
+dotted number, or after a version or section word in the two words before it (`v`, `ver`, `versio`, `release`,
+`build`, `chapter`, `luku`, `kohta`, `osio`, `§`). A passport number (two letters and seven digits), a payment card
+number (13 to 19 digits with a valid Luhn check) and a business ID (Y-tunnus, with a valid check digit) need their
+word (`passi`, `passport`; a word with `kortti`, `card`, `visa`, `amex`; `y-tunnus`, `business`, `vat`) in the five
+words before or after them. No business ID range is reserved; the surrogates use bodies 9300000–9899999, because
+93–98 has not been issued and will not be for decades at the present rate.
 `ORG` spans are not recall targets. They make false positives on brand names measurable.
 A `POSTCODE_CITY` span holds the postcode and the city, but only the postcode is masked: the city stays.
 
@@ -66,8 +74,9 @@ Thresholds (phase-12 gate, `docs/decisions/phase-12-pseudo.md`, raised in `docs/
 | `ADDRESS` | recall of `ADDRESS` spans (street name and number) | 100 % |
 | `POSTCODE_CITY` | recall of `POSTCODE_CITY` spans (the postcode) | 100 % |
 | `DOB` | recall of `DOB` spans | 100 % |
+| `ID` | recall of `ID` spans | 100 % |
 | `precision PERSON` | precision of predicted `PERSON` spans | 99 % |
-| `precision <kind>` | precision of each predicted kind `EMAIL`, `ADDRESS`, `POSTCODE_CITY`, `HETU`, `IBAN`, `PHONE`, `DOB` | 100 % |
+| `precision <kind>` | precision of each predicted kind `EMAIL`, `ADDRESS`, `POSTCODE_CITY`, `HETU`, `IBAN`, `PHONE`, `DOB`, `ID` | 100 % |
 
 The report also gives recall for `vault_known_names` (`PERSON` spans whose `ref` is in `vault-seed.json`) and `unseen_names` (all other `PERSON` spans), and recall and precision for `PLATE`, without a threshold. Plates without a context word are expected misses (plan §6, layer 1).
 

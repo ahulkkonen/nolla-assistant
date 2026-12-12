@@ -9,14 +9,15 @@ import re
 from functools import lru_cache
 
 from . import forms
-from .detect.codes import (DOB_RE, HOUSING, MONTHS, STREET_MULTI_RE, STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH,
-                           dob_fields, email_forms, hetu_check_char, luhn_ok)
+from .detect.codes import (DOB_RE, DOC_NETS, HOUSING, IPV4_RE, MONTHS, STREET_MULTI_RE, STREET_RE, STREET_SUFFIX,
+                           SUFFIX_CASE, SWEDISH, YTUNNUS_RE, dob_fields, email_forms, hetu_check_char, luhn_ok,
+                           ytunnus_check)
 from .detect.gazetteer import COMMON_NAME_COUNT, common_word, names, place, readings
 from .vault import SurrogateConflict
 
 PLACEHOLDER = {"PERSON": "henkilö", "HETU": "hetu", "IBAN": "tili", "PHONE": "puhelin", "EMAIL": "sähköposti",
                "ADDRESS": "osoite", "POSTCODE_CITY": "postinumero", "PLATE": "rekisterinumero",
-               "DOB": "syntymäaika"}
+               "DOB": "syntymäaika", "ID": "tunniste"}
 FAKE_STREETS = [
     "Pihlaja", "Vaahtera", "Kanerva", "Kataja", "Tuomi", "Haapa", "Lehmus", "Saarni", "Kotka", "Kurki",
     "Joutsen", "Kuovi", "Tikka", "Peippo", "Västäräkki", "Sinivuokko", "Kielo", "Apila", "Kaisla", "Ruoko",
@@ -216,6 +217,17 @@ def code_surrogate(r: random.Random, kind: str, canonical: str) -> str:
         for g, v in sorted([(d, str(r.randrange(32, 40))), (mo, name)], key=lambda gv: -m.start(gv[0])):
             out = out[:m.start(g)] + v + out[m.end(g):]
         return out
+    if kind == "ID":
+        if IPV4_RE.fullmatch(canonical):
+            return f"{r.choice(DOC_NETS)}{r.randrange(1, 255)}"
+        if YTUNNUS_RE.fullmatch(canonical):
+            while not (check := ytunnus_check(body := str(r.randrange(9300000, 9900000)))):
+                pass
+            return f"{body}-{check}"
+        if canonical[:2].isalpha():
+            return r.choice("ÅÄÖ") + r.choice("ÅÄÖ") + _digits(r, len(canonical) - 2)
+        digits = iter(luhn_complete("99" + _digits(r, len(re.sub(r"\D", "", canonical)) - 3)))
+        return re.sub(r"\d", lambda _: next(digits), canonical)
     if kind == "ADDRESS":
         if prefix := HOUSING.match(canonical):
             return f"{prefix.group(0)} {r.choice([s for s in FAKE_STREETS if s not in canonical.split()])}"

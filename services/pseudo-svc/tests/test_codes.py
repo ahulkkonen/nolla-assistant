@@ -268,3 +268,41 @@ def test_phase38_birth_word_counts_before_the_date_or_directly_after_it():
     assert kinds("Hän on 6.7.1983 syntynyt.") == [("DOB", "6.7.1983")]
     assert kinds("Hakija syntynyt 3.3.1990, työsuhde alkoi 1.9.2024") == [("DOB", "3.3.1990")]
     assert kinds("syntymäaika 3.3.1990 tai 4.4.1990") == [("DOB", "3.3.1990")]
+
+
+@pytest.mark.parametrize("text, code", [
+    ("login ok ip=10.23.4.117 user=4471", "10.23.4.117"), ("IP-osoite on 100.64.17.36.", "100.64.17.36"),
+    ('{"ip_address": "172.16.40.9"}', "172.16.40.9"), ("http://192.168.1.254:8080/", "192.168.1.254"),
+    ("Passinumero: XR4417730", "XR4417730"), ("Hänen passinsa numero on FP8820513 ja", "FP8820513"),
+    ('{"passport_number": "KM2209174"}', "KM2209174"),
+    ("Maksoin Visa-kortilla 4440 6024 5812 2606, ja", "4440 6024 5812 2606"),
+    ("Luottokortin numero 5876-6294-7477-9770 on suljettu.", "5876-6294-7477-9770"),
+    ("Amex 3724 122454 56329 expires", "3724 122454 56329"), ("card_number=4115647113546297 x", "4115647113546297"),
+    ("Pankkikortin numero on 4345769274569.", "4345769274569"), ("Y-tunnus 9628332-3, eräpäivä", "9628332-3"),
+    ("y-tunnuksen 9501828-8 löydät", "9501828-8"), ('{"y_tunnus": "9434364-4"}', "9434364-4"),
+    ("Business ID 9606796-2 must", "9606796-2"), ("Supplier VAT: 9398473-0", "9398473-0"),
+    ("Kohteen IP-osoite on 10.1.2.3.", "10.1.2.3"), ("passin numero XR4417730", "XR4417730"),
+    ("passissa lukee XR4417730", "XR4417730"), ("Passports: XR4417730", "XR4417730"),
+    ("Mastercard 5876 6294 7477 9770 x", "5876 6294 7477 9770"), ("credit_card=4115647113546297", "4115647113546297"),
+    ("two cards: 4115647113546297", "4115647113546297"),
+])
+def test_phase38_id_codes(text, code):
+    assert kinds(text) == [("ID", code)]
+
+
+@pytest.mark.parametrize("text", [
+    "Päivitä versioon v1.2.3.4 heti.", "Asennettu versio 10.4.2.1 toimii.", "build version: 2.11.0.7 (stable)",
+    "ver 4.3.2.1", "app_version=1.0.0.12", "osoitteet 0.0.0.0 ja 127.0.0.1", "OID 1.3.6.1.4.1.311 on",
+    "luku 1.2.3.4.5", "10.0.0.256 ei ole osoite", "Lahjakortin tilausnumero 4117 5204 4910 6699 on vahvistettu.",
+    "Seurantakoodi 4117520449106698 on lähetetty.", "Arkistotunnus 9518444-6 on tallessa.",
+    "Y-tunnus 9512345-8 on väärin.", "Tuotekoodi AB1234567 on loppu.", "Tili on passiivinen, viite KL4410287.",
+    "Kortti 4117-5204-49 on uusi.", "passinumero ABC1234567",
+    "netmask 255.255.255.0", "reitti 0.1.2.3", "verkko 10.0.0.0/24", "release 1.2.3.4", "build 4.3.2.1",
+    "chapter 2.1.3.4", "luku 2.1.3.4", "luvussa 2.1.3.4", "kohta 3.1.2.4", "kohdassa 3.1.2.4", "§ 2.1.3.4",
+    "§2.1.3.4", "osiossa 1.1.2.3", "palvelin 192.0.2.10", "ip=198.51.100.7", "IP-osoite 203.0.113.42",
+    "discard 4115647113546297", "postcard 4115647113546297", "cardio 4115647113546297",
+    "visavuori 4115647113546297", "passion XR4417730", "passing XR4417730", "passive XR4417730",
+    "passiivinen XR4417730",
+])
+def test_phase38_id_decoys(text):
+    assert not [k for k in kinds(text) if k[0] == "ID"]

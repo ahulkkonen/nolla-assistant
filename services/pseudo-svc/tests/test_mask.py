@@ -911,3 +911,46 @@ def test_birth_date_of_another_person_in_a_session_that_saw_a_dob_is_a_new_entit
     masked, json_spans = M.mask(vault, U, "s1", json={"note": "Toisen asiakkaan syntymäaika 8.5.1990"})
     assert "8.5.1990" not in str(masked) and [x["kind"] for x in json_spans] == ["DOB"]
     assert json_spans[0]["entity_id"] != spans[0]["entity_id"]
+
+
+ID_TEXTS = [("Kotiverkon IP-osoite on 10.23.4.117.", "10.23.4.117"), ("Passinumero: XR4417730", "XR4417730"),
+            ("Maksoin Visa-kortilla 4440 6024 5812 2606.", "4440 6024 5812 2606"),
+            ("Luottokortin numero 5876-6294-7477-9770.", "5876-6294-7477-9770"),
+            ("Amex 3724 122454 56329 expires", "3724 122454 56329"), ("Y-tunnus 9628332-3", "9628332-3")]
+
+
+@pytest.mark.parametrize("code", [c for _, c in ID_TEXTS])
+def test_id_surrogate_keeps_the_shape_from_a_range_no_real_value_uses(code):
+    import ipaddress
+    import random
+
+    from app.detect.codes import luhn_ok, ytunnus_check
+
+    for seed in range(50):
+        s = S.code_surrogate(random.Random(seed), "ID", code)
+        assert s != code
+        if code.count(".") == 3:
+            assert any(ipaddress.ip_address(s) in ipaddress.ip_network(n)
+                       for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"))
+        elif code[0].isalpha():
+            assert re.fullmatch(r"[ÅÄÖ]{2}\d{7}", s)
+        elif "-" in code and len(code) == 9:
+            assert re.fullmatch(r"9[3-8]\d{5}-\d", s) and ytunnus_check(s[:7]) == s[8]
+        else:
+            assert s.startswith("99") and luhn_ok(re.sub(r"\D", "", s))
+            assert re.sub(r"\d", "0", s) == re.sub(r"\d", "0", code)
+
+
+@pytest.mark.parametrize("text, code", ID_TEXTS)
+def test_id_round_trip(vault, text, code):
+    masked, spans = mask(vault, text)
+    assert [x["kind"] for x in spans] == ["ID"] and spans[0]["surrogate"] in masked and code not in masked
+    assert unmask(vault, masked)[0] == text
+
+
+def test_documentation_address_typed_by_the_user_is_the_surrogate_not_a_new_id(vault):
+    _, spans = mask(vault, "Kotiverkon IP-osoite on 10.23.4.117.")
+    surr = spans[0]["surrogate"]
+    masked, typed, collisions = M.mask_input(vault, U, "s1", f"Yhdistä osoitteeseen {surr} uudelleen.")
+    assert not typed and not collisions and surr in masked
+    assert unmask(vault, masked)[0] == "Yhdistä osoitteeseen 10.23.4.117 uudelleen."

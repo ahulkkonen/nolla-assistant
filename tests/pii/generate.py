@@ -3,7 +3,7 @@
 Markup inside a line:
   {{surface|K|canonical|ref|note}}  gold span (fields after K are optional, empty means default)
   {{surface|!K|note}}               decoy: looks like K but is not PII (goes to "decoys", not "spans")
-K: P=PERSON H=HETU I=IBAN T=PHONE A=ADDRESS Z=POSTCODE_CITY R=PLATE E=EMAIL D=DOB O=ORG
+K: P=PERSON H=HETU I=IBAN T=PHONE A=ADDRESS Z=POSTCODE_CITY R=PLATE E=EMAIL D=DOB N=ID O=ORG
 Line format: "tag,tag :: text"; "\\n" in text is a newline. Lines starting with "#" are comments.
 Every line is hand-written; codes come from a seeded Python run (see validate.py for the checks).
 
@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 KINDS = {"P": "PERSON", "H": "HETU", "I": "IBAN", "T": "PHONE", "A": "ADDRESS",
-         "Z": "POSTCODE_CITY", "R": "PLATE", "E": "EMAIL", "D": "DOB", "O": "ORG"}
+         "Z": "POSTCODE_CITY", "R": "PLATE", "E": "EMAIL", "D": "DOB", "N": "ID", "O": "ORG"}
 
 SRC = r"""
 # --- person names in oblique cases, gradation, vowel harmony, clitics, possessives
@@ -686,6 +686,41 @@ dob-cue,dob-decoy :: Aloituspäivä {{1.9.2024|!D|syntymä-sana päivämäärän
 dob-cue,dob-decoy :: Hakija syntynyt {{17.5.1986|D|||syntynyt ennen päivämäärää}}, työsuhde alkoi {{2.10.2023|!D|toinen päivämäärä välissä}}.
 no-pii,dob-decoy,code-snippet :: birth_year=1979 updated={{2024-06-11|!D|birth_year ei ole syntymä-sana}}
 no-pii,dob-decoy :: Vauvan laskettu syntymäpäivä on {{3.4.2099|!D|tulevaisuuden päivämäärä}}.
+# --- phase 38 PR 5: IPv4, passport, payment card and business ID (kind ID), with decoys (c634-c667)
+id-ip,code-snippet :: 2024-05-02 10:14:07 login ok ip={{10.23.4.117|N|||ip= avainarvo}} user=4471
+id-ip :: Kotiverkon IP-osoite on {{100.64.17.36|N|||suomenkielinen lause}}, kerro jos yhteys katkeaa.
+id-ip,code-snippet :: {"ip_address": "{{172.16.40.9|N|||JSON-avain}}", "status": "ok"}
+id-ip :: Palvelin vastasi osoitteesta {{192.168.1.254|N|||lauseen loppu}}.
+id-passport :: Passinumero: {{XR4417730|N|||passinumero:}}\nMyöntäjä: poliisi
+id-passport :: Hänen passinsa numero on {{FP8820513|N|||taivutettu passinsa}} ja se vanhenee ensi vuonna.
+id-passport,english-mixed :: Passport no. {{TN5038261|N|||Passport no.}}, issued in Helsinki.
+id-passport,code-snippet :: {"passport_number": "{{KM2209174|N|||JSON-avain passport_number}}", "valid": true}
+id-card :: Maksoin Visa-kortilla {{4440 6024 5812 2606|N|||Visa-kortilla, välilyönnit}}, ja veloitus näkyi kahdesti.
+id-card :: Luottokortin numero {{5876-6294-7477-9770|N|||viivat}} on suljettu.
+id-card,english-mixed :: Amex {{3724 122454 56329|N|||Amex 4-6-5}} expires next year.
+id-card,code-snippet :: card_number={{4115647113546297|N|||ryhmittelemätön}} status=blocked
+id-card :: Pankkikortin numero on {{4345769274569|N|||13 numeroa}}.
+id-business :: Laskun tiedot: Y-tunnus {{9628332-3|N|||Y-tunnus}}, eräpäivä ensi kuussa.
+id-business :: Yrityksen y-tunnuksen {{9501828-8|N|||taivutettu y-tunnuksen}} löydät laskun alareunasta.
+id-business,code-snippet :: {"y_tunnus": "{{9434364-4|N|||JSON-avain y_tunnus}}", "maa": "FI"}
+id-business,english-mixed :: Business ID {{9606796-2|N|||Business ID}} must appear on every invoice.
+id-business,english-mixed :: Supplier VAT: {{9398473-0|N|||VAT}}
+no-pii,id-decoy :: Päivitä sovellus versioon {{v1.2.3.4|!N|versiomerkintä v}} ennen perjantaita.
+no-pii,id-decoy :: Asennettu versio {{10.4.2.1|!N|versio ennen pistesarjaa}} toimii hyvin.
+no-pii,id-decoy,code-snippet :: build version: {{2.11.0.7|!N|version: ennen}} (stable)
+no-pii,id-decoy :: Palvelin kuuntelee osoitteissa {{0.0.0.0|!N|kaikki osoitteet}} ja {{127.0.0.1|!N|localhost}}.
+no-pii,id-decoy :: Valmistajan tunniste {{1.3.6.1.4.1.311|!N|pidempi pistesarja}} on standardissa.
+no-pii,id-decoy :: Lahjakortin tilausnumero {{4117 5204 4910 6699|!N|tilausnumero, ei Luhn-kelpoinen}} on vahvistettu.
+no-pii,id-decoy :: Seurantakoodi {{4117520449106698|!N|Luhn-kelpoinen ilman korttisanaa}} on lähetetty.
+no-pii,id-decoy :: Arkistotunnus {{9518444-6|!N|Y-tunnuksen muoto ilman sanaa}} on tallessa.
+no-pii,id-decoy :: Y-tunnus {{9512345-8|!N|väärä tarkiste}} on lomakkeella väärin.
+no-pii,id-decoy :: Tuotekoodi {{AB1234567|!N|passin muoto ilman passisanaa}} on loppu varastosta.
+no-pii,id-decoy :: Tili on passiivinen, viite {{KL4410287|!N|passiivinen ei ole passisana}}.
+no-pii,id-decoy,code-snippet :: netmask {{255.255.255.0|!N|verkon peite}}, verkko {{10.8.0.0/16|!N|CIDR-verkko}}
+no-pii,id-decoy :: Katso ohjeen kohta {{3.1.2.4|!N|kohta ennen pistesarjaa}} ja luku {{2.1.3.4|!N|luku ennen pistesarjaa}}.
+no-pii,id-decoy :: Dokumentaation esimerkkiosoite on {{198.51.100.7|!N|RFC 5737 -dokumentaatio-osoite}}.
+no-pii,id-decoy,english-mixed :: Send a postcard to the office, reference {{4117520449106698|!N|postcard ei ole korttisana}}.
+no-pii,id-decoy,english-mixed :: My passion is travel, code {{XR5520814|!N|passion ei ole passisana}}.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -746,7 +781,7 @@ def parse(n: int, line: str) -> dict:
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
     kinds = {s["kind"] for s in spans}
     for kind, tag in (("HETU", "hetu"), ("IBAN", "iban"), ("PHONE", "phone"), ("ADDRESS", "address"),
-                      ("PLATE", "plate"), ("EMAIL", "email"), ("DOB", "dob")):
+                      ("PLATE", "plate"), ("EMAIL", "email"), ("DOB", "dob"), ("ID", "id")):
         if kind in kinds and tag not in tag_list:
             tag_list.append(tag)
     if any(s["kind"] == "PERSON" and s["canonical"] != text_slice(text, s) for s in spans) and "inflected" not in tag_list:
@@ -765,7 +800,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 633, len(recs)
+    assert len(recs) == 667, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")

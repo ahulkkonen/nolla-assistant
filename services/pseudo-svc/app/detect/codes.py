@@ -38,6 +38,17 @@ DOB_RE = re.compile(r"(?<![\w./-])(?:(\d{1,2})([./])(\d{1,2})\2(\d{4})|(\d{4})-(
 DOB_CTX = re.compile(r"^.*?(?<![^\W_])(?:synty(?:n|i|m[äa](?:aika|p[äa]iv[äa]))"
                      r"|(?:synt|born|dob|birth(?:day|date|[_-]date)?)(?![\w-]))", re.I)
 DOB_S = re.compile(r"(?<![\w.])s\. ?\Z")
+_OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+IPV4_RE = re.compile(rf"(?<![\w.]){_OCTET}(?:\.{_OCTET}){{3}}(?!\w|[./]\d)")
+VERSION_CTX = re.compile(r"^.*?(?:(?<![^\W_])(?:v|ver|(?:versio|release|build|chapter|luku|luvu|kohta|kohda|osio)\w*)"
+                         r"(?![^\W_])|§)", re.I)
+DOC_NETS = ("192.0.2.", "198.51.100.", "203.0.113.")
+PASSPORT_RE = re.compile(r"\b[A-Z]{2}\d{7}\b")
+PASSPORT_CTX = re.compile(r"^.*?(?<![^\W_])pass(?:i(?!iv|ve|ng|o)|port)", re.I)
+CARD_RE = re.compile(r"(?<![\w-])\d{4,6}(?:[ -]?\d{2,6}){1,4}(?![\w-])")
+CARD_CTX = re.compile(r"^.*?(?<![^\W_])(?:\w*kort(?:ti|i)\w*|(?:master)?cards?|visa|amex)(?![^\W_])", re.I)
+YTUNNUS_RE = re.compile(r"(?<![\w-])(\d{7})-(\d)(?![\w-])")
+YTUNNUS_CTX = re.compile(r"^.*?(?<![^\W_])(?:y[-_]?tunnu|business|vat(?![^\W_]))", re.I)
 
 # case order: NOM GEN PAR ADE ABL ALL INE ELA ILL (the index is the case key for surrogates).
 # Swedish names stay uninflected in Finnish text: one form for every case.
@@ -180,6 +191,12 @@ def luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def ytunnus_check(body: str) -> str | None:
+    """Mod-11 check digit of a business ID body; None for a remainder of 1, which is never issued."""
+    s = sum(int(d) * w for d, w in zip(body, (7, 9, 10, 5, 8, 4, 2))) % 11
+    return None if s == 1 else str(-s % 11)
+
+
 def iban_check_digits(bban: str) -> str:
     return f"{98 - int(bban + '151800') % 97:02d}"
 
@@ -313,6 +330,20 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     for m in PLATE_RE.finditer(text):
         if _near(text, m.start(), m.end(), PLATE_CTX):
             out.append(_cand(m, "PLATE", m.group(0)))
+    for m in IPV4_RE.finditer(text):
+        if not m[0].startswith(("0.", "127.", "255.", *DOC_NETS)) \
+                and not _near(text, m.start(), m.end(), VERSION_CTX, tokens=2, after_tokens=0):
+            out.append(_cand(m, "ID", m[0]))
+    for m in PASSPORT_RE.finditer(text):
+        if _near(text, m.start(), m.end(), PASSPORT_CTX):
+            out.append(_cand(m, "ID", m[0]))
+    for m in CARD_RE.finditer(text):
+        d = re.sub(r"\D", "", m[0])
+        if 13 <= len(d) <= 19 and luhn_ok(d) and _near(text, m.start(), m.end(), CARD_CTX):
+            out.append(_cand(m, "ID", m[0]))
+    for m in YTUNNUS_RE.finditer(text):
+        if ytunnus_check(m[1]) == m[2] and _near(text, m.start(), m.end(), YTUNNUS_CTX):
+            out.append(_cand(m, "ID", m[0]))
     lo = 0
     for m in DOB_RE.finditer(text):
         if (f := dob_fields(m)) and f[2] <= datetime.date.today() and (
