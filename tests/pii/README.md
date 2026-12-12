@@ -78,11 +78,25 @@ Dataset Terms apply to it.
 
 ```sh
 python3 -I tests/pii/redact.py --dry-run                                   # download, check, self-test
+python3 -I tests/pii/redact.py --self-test                                 # self-test only; no data
 PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py           # locked split, 40 records
 PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full
 PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full --vault shared
 python3 -I tests/pii/redact.py --split full --preds other.jsonl --name other   # no sidecar
+PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full --part dev --save-preds dev.jsonl
 ```
+
+Parts (`--part`):
+
+- `dev` holds the records whose `target_pattern_id` gives an even number:
+  `int(sha256(str(target_pattern_id)).hexdigest(), 16) % 2 == 0`. All records of one template are in the same part.
+  The full split has 256 FI records in `dev` and 281 in `test`.
+- `test` holds the other records. `all` (default) holds both parts.
+- Tune a rule only on `dev`. Read misses and spans with no gold entity only from a `dev` report. Run `test` once at
+  the end of a change and record only its numbers.
+
+The report writes the part into the field `part`. A preds file belongs to the part that it was made for, because
+the rows follow the records of that part in data order.
 
 Vault modes (`--vault`):
 
@@ -98,6 +112,10 @@ report. The older reports used one vault user for all records and counted partia
 one object for each record of the language, in data order:
 `{"record": <index>, "spans": [{"start", "end", "kind", "detector"}]}`. The offsets are UTF-16 units in the original
 text. `--name` sets the detector name in the report (default `pseudo-svc`).
+
+`--save-preds PATH` writes the sidecar spans of a run to a file in this format, with `"failed": false` and
+`"mismatches": 0` as in the rows of `compare/detect.py`. The file holds no record text. Score it again with
+`--preds PATH` and the same `--split`, `--language` and `--part`.
 
 Scoring:
 
@@ -174,8 +192,8 @@ Files:
 | `models.json` | Each model file, the `opf` and Helsinki tarballs, the two spaCy model wheels and the `tiktoken` encoding file, with the revision and the SHA-256. |
 | `fetch.py` | Downloads the files of `models.json` at build time. A SHA-256 mismatch stops the build. |
 | `Dockerfile` | The image `pa-pii-compare:dev`: the locked packages, the models in `/models`, the trained `helsinki` model, `redact.py` and `detect.py`. |
-| `detect.py` | Runs one model on the records and writes a `--preds` file with UTF-16 offsets. |
-| `run.sh` | Builds the images, runs all detectors, scores them and writes `results/<date>-<split>.json`. |
+| `detect.py` | Runs one model on the records and writes a `--preds` file with UTF-16 offsets. `--part` selects the same records as `redact.py --part`. |
+| `run.sh` | Builds the images, runs all detectors, scores them and writes `results/<date>-<split>[-<part>].json`. |
 
 Rules of the run:
 
@@ -195,10 +213,12 @@ Rules of the run:
   container that sends the records to the running sidecar. The sidecar start is not in the time.
 - `revision` gives the model commit, or for `pseudo-svc` the commit of this repository. `dirty: true` tells that the
   working tree had changes that were not committed.
-- A run writes `results/<date>-<split>.json`. If the file exists, the run replaces only the rows of the detectors
+- A run writes `results/<date>-<split>.json`, or `results/<date>-<split>-<part>.json` with `--part dev` or
+  `--part test`. The file gives the part in the field `part`. If the file exists, the run replaces only the rows of the detectors
   that it ran. Thus a run with `--models` keeps the other rows.
 - The results file holds only numbers. The full reports with the misses stay in the temporary directory that `run.sh`
-  prints, because the REDACT Dataset Terms apply to the text.
+  prints, because the REDACT Dataset Terms apply to the text. The directory also holds the `pseudo-svc` spans of each
+  vault mode (`pseudo-svc-<mode>.jsonl`), so `redact.py --preds` can score them again.
 
 Results of 2026-12-11 (`results/2026-12-11-full.json`, 537 FI records, entity leak in percent; lower is better):
 
@@ -232,6 +252,7 @@ Commands:
 python3 -I tests/pii/compare/detect.py --self-test     # offsets and failed records; no model
 tests/pii/compare/run.sh                                # locked split, 40 records
 tests/pii/compare/run.sh --split full                   # 537 records
+tests/pii/compare/run.sh --split full --part dev        # 256 records, the dev part
 tests/pii/compare/run.sh --no-build --models openai     # one model, with the images of an earlier run
 ```
 

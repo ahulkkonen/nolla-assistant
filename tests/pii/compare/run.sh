@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # Builds the compare image, runs each PII model on REDACT FI without network, scores every detector with
-# redact.py and writes tests/pii/compare/results/<date>-<split>.json. See tests/pii/README.md, "Comparison".
-# Usage: tests/pii/compare/run.sh [--split sample|full] [--cache DIR] [--models LIST] [--no-build]
-#        (default: sample, ~/.cache/nolla-redact, LIST "gliner2 openai bardsai helsinki";
+# redact.py and writes tests/pii/compare/results/<date>-<split>[-<part>].json. See tests/pii/README.md, "Comparison".
+# Usage: tests/pii/compare/run.sh [--split sample|full] [--part all|dev|test] [--cache DIR] [--models LIST] [--no-build]
+#        (default: sample, all, ~/.cache/nolla-redact, LIST "gliner2 openai bardsai helsinki";
 #        --no-build uses the images of an earlier run)
 set -euo pipefail
 split=sample
+part=all
 cache="$HOME/.cache/nolla-redact"
 build=1
 models="gliner2 openai bardsai helsinki"
 while [ $# -gt 0 ]; do
   case "$1" in
     --split) split=$2; shift 2 ;;
+    --part) part=$2; shift 2 ;;
     --cache) cache=$2; shift 2 ;;
     --models) models=$2; shift 2 ;;
     --no-build) build=0; shift ;;
-    *) echo "usage: $0 [--split sample|full] [--cache DIR] [--models LIST] [--no-build]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--split sample|full] [--part all|dev|test] [--cache DIR] [--models LIST] [--no-build]" >&2; exit 2 ;;
   esac
 done
 mkdir -p "$cache"
@@ -31,7 +33,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 -I tests/pii/redact.py --dry-run --split "$split" --cache "$cache" >/dev/null
+python3 -I tests/pii/redact.py --dry-run --split "$split" --part "$part" --cache "$cache" >/dev/null
 if [ "$build" = 1 ]; then
   docker build -f tests/pii/compare/Dockerfile -t pa-pii-compare:dev .
   docker build -f infra/Dockerfile.pseudo -t pseudo-svc:dev .
@@ -47,9 +49,9 @@ for m in $models; do
   py=python
   [ "$m" = helsinki ] && py=/opt/helsinki/bin/python
   if compare --network none --memory 5g --memory-swap 5g pa-pii-compare:dev \
-    "$py" -I detect.py --model "$m" --data /data --split "$split" --out "/out/$m.jsonl"; then
+    "$py" -I detect.py --model "$m" --data /data --split "$split" --part "$part" --out "/out/$m.jsonl"; then
     times="$times $m=$((SECONDS - start))"
-    compare --network none pa-pii-compare:dev python -I ../redact.py --split "$split" --cache /data \
+    compare --network none pa-pii-compare:dev python -I ../redact.py --split "$split" --part "$part" --cache /data \
       --preds "/out/$m.jsonl" --name "$m" --out "/out/$m.json"
   else
     code=$?
@@ -69,15 +71,16 @@ done
 for v in per-record shared; do
   echo "== pseudo-svc $v"
   start=$SECONDS
-  compare --network "$net" pa-pii-compare:dev python -I ../redact.py --split "$split" --cache /data \
-    --url http://pseudo-svc:8000 --vault "$v" --out "/out/pseudo-svc-$v.json"
+  compare --network "$net" pa-pii-compare:dev python -I ../redact.py --split "$split" --part "$part" --cache /data \
+    --url http://pseudo-svc:8000 --vault "$v" --save-preds "/out/pseudo-svc-$v.jsonl" --out "/out/pseudo-svc-$v.json"
   times="$times pseudo-svc-$v=$((SECONDS - start))"
 done
 
 mkdir -p tests/pii/compare/results
 rev=$(git rev-parse HEAD)
 dirty=$([ -n "$(git status --porcelain)" ] && echo true || echo false)
-python3 -I - "$out" "tests/pii/compare/results/$(date -u +%F)-$split.json" "$models" "$times" "$rev" "$dirty" <<'EOF'
+suffix=$([ "$part" = all ] || echo "-$part")
+python3 -I - "$out" "tests/pii/compare/results/$(date -u +%F)-$split$suffix.json" "$models" "$times" "$rev" "$dirty" <<'EOF'
 import json, sys
 from pathlib import Path
 out, dest, models = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3].split()
@@ -101,9 +104,10 @@ for name in ["pseudo-svc-per-record", "pseudo-svc-shared", *models]:
     res[name] = row
 rep = json.loads((out / "pseudo-svc-per-record.json").read_text())
 doc = {"benchmark": rep["benchmark"], "commit": rep["commit"], "split": rep["split"], "language": rep["language"],
-       "records": rep["records"], "detectors": {}}
+       "part": rep["part"], "records": rep["records"], "detectors": {}}
 if dest.exists():
     doc = json.loads(dest.read_text())
+doc["part"] = rep["part"]
 doc["detectors"] |= res
 dest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 cols = ["in scope", "standard policy", "all types", "PERSON"]

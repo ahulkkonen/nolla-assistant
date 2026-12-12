@@ -2,6 +2,7 @@
 
 Usage (inside the pa-pii-compare image; run.sh starts it with --network none):
   python -I detect.py --model bardsai --data /data --split sample --out /out/bardsai.jsonl
+  python -I detect.py --model bardsai --data /data --split full --part dev --out /out/bardsai.jsonl
   python -I detect.py --self-test     # offsets and failed records; no model
 
 Writes <out>: one JSONL row per record with the spans in UTF-16 offsets, `failed` and `mismatches` (see detect()).
@@ -127,6 +128,7 @@ def main() -> int:
     ap.add_argument("--data", type=Path, default=Path("/data"), help="REDACT cache directory of redact.py")
     ap.add_argument("--split", choices=R.SPLITS, default="sample")
     ap.add_argument("--language", default="FI")
+    ap.add_argument("--part", choices=R.PARTS, default="all", help="the same records as redact.py --part")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
@@ -136,10 +138,10 @@ def main() -> int:
         return 0
     if not args.model or not args.out:
         ap.error("--model and --out are required")
-    texts = [r["text"] for r in R.fetch(args.split, args.data) if r["axes"]["language"] == args.language]
+    texts = [r["text"] for r in R.pick(R.fetch(args.split, args.data), args.language, args.part)]
     rows = detect(texts, LOADERS[args.model](), args.model)
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    print(json.dumps({"model": args.model, "split": args.split, "records": len(rows),
+    print(json.dumps({"model": args.model, "split": args.split, "part": args.part, "records": len(rows),
                       "failed": sum(r["failed"] for r in rows), "mismatches": sum(r["mismatches"] for r in rows)}))
     return 0
 

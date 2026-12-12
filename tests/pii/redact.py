@@ -5,7 +5,9 @@ Usage:
   PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --split full   # 537 FI records
   PSEUDO_URL=http://127.0.0.1:18000 python3 -I tests/pii/redact.py --vault shared  # one vault user for all records
   python3 -I tests/pii/redact.py --preds other.jsonl --name other   # score saved predictions; no sidecar
+  PSEUDO_URL=... python3 -I tests/pii/redact.py --split full --part dev --save-preds dev.jsonl  # dev part; keep spans
   python3 -I tests/pii/redact.py --dry-run     # download, check, profile, self-test; no sidecar
+  python3 -I tests/pii/redact.py --self-test   # self-test only; no data
 
 The data is downloaded at run time into --cache and never enters this repository (REDACT Dataset Terms:
 https://github.com/guneeshvats/REDACT-PII-Benchmark/blob/main/DATASET_TERMS.md). Writes the report to --out.
@@ -41,6 +43,7 @@ SCOPE = {
 STANDARD = set(SCOPE) | {"Date_of_Birth", "Passport_Number", "Tax_Reference_Number", "Static_IP_Address",
                          "Social_Media_Identifiers", "Credit_Card_Numbers", "Account_Statements", "Password",
                          "Driving_License_Number"}
+PARTS = ("all", "dev", "test")
 HETU_RE = re.compile(r"^(\d{6})[-+A-FU-Y](\d{3})([0-9A-Y])$", re.I)
 CITY_AFTER_POSTCODE = re.compile(r"\d{5}(\s+\D+)$")
 
@@ -70,6 +73,16 @@ def fetch(split: str, cache: Path) -> list[dict]:
         path.unlink()
         raise SystemExit(f"{name}: sha256 {got} does not match the pinned {sha}; the file was removed")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def part(rec: dict) -> str:
+    """Dev or test, by template: records of one `target_pattern_id` stay in the same part."""
+    return "dev" if int(hashlib.sha256(str(rec["target_pattern_id"]).encode()).hexdigest(), 16) % 2 == 0 else "test"
+
+
+def pick(recs: list[dict], language: str, which: str = "all") -> list[dict]:
+    """Records of the language in data order, only those of part `which` unless it is "all"."""
+    return [r for r in recs if r["axes"]["language"] == language and which in ("all", part(r))]
 
 
 def hetu_valid(s: str) -> bool:
@@ -161,7 +174,8 @@ def score(recs: list[dict], golds: list[list[dict]], preds: list[list[dict]]) ->
 
 def report(res: dict, meta: dict) -> None:
     vault = f", vault {meta['vault']}" if "vault" in meta else ""
-    print(f"REDACT {meta['split']} {meta['language']}, {meta['detector']}{vault}: {meta['records']} records, "
+    print(f"REDACT {meta['split']} {meta['language']} part {meta['part']}, {meta['detector']}{vault}: "
+          f"{meta['records']} records, "
           f"{meta['skipped_misaligned']} misaligned gold spans skipped")
     print(f"  {'group':38} {'entities':>8} {'ent leak %':>10} {'char leak %':>11}")
     for k, v in res["leak"].items():
@@ -228,14 +242,22 @@ def self_test() -> None:
         raise AssertionError("a missing record must fail")
     except SystemExit:
         pass
+    assert part({"target_pattern_id": 3}) == "dev" and part({"target_pattern_id": 1}) == "test"
+    recs = [{"axes": {"language": lang}, "target_pattern_id": t, "i": i}
+            for i, (lang, t) in enumerate([("FI", 1), ("FI", 3), ("EN", 3), ("FI", 2), ("FI", 3)])]
+    assert [r["i"] for r in pick(recs, "FI", "dev")] == [1, 4]
+    assert [r["i"] for r in pick(recs, "FI", "test")] == [0, 3]
+    assert [r["i"] for r in pick(recs, "FI")] == [0, 1, 3, 4]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--split", choices=SPLITS, default="sample", help="sample: the locked 1000-record split")
     ap.add_argument("--language", default="FI")
+    ap.add_argument("--part", choices=PARTS, default="all",
+                    help="dev or test: the half of the records by target_pattern_id (see part()); default all")
     ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "nolla-redact")
-    ap.add_argument("--out", type=Path, help="report JSON (default: <cache>/run-<split>-<language>-<name>[-<vault>].json)")
+    ap.add_argument("--out", type=Path, help="report JSON (default: <cache>/run-<split>-<language>[-<part>]-<name>[-<vault>].json)")
     ap.add_argument("--url", default=os.environ.get("PSEUDO_URL"))
     # A fresh vault user per run, so entities from an earlier run do not turn into vault hits. Per-record mode
     # appends the record index to it.
@@ -243,18 +265,26 @@ def main() -> int:
     ap.add_argument("--vault", choices=["per-record", "shared"],
                     help="per-record (default): a vault user per record (first sight); shared: one vault user for all records")
     ap.add_argument("--preds", type=Path, help="score this predictions JSONL file; no HTTP")
+    ap.add_argument("--save-preds", type=Path, help="write the sidecar spans to this JSONL file for --preds")
     ap.add_argument("--name", default="pseudo-svc", help="detector name in the report")
     ap.add_argument("--dry-run", action="store_true", help="download, check and profile the data; no HTTP")
+    ap.add_argument("--self-test", action="store_true", help="the self-test only; no data, no HTTP")
     args = ap.parse_args()
+    if args.self_test:
+        self_test()
+        print("self-test OK")
+        return 0
     if args.preds and args.vault:
         ap.error("--vault applies to sidecar runs only, not to --preds")
+    if args.preds and args.save_preds:
+        ap.error("--save-preds applies to sidecar runs only, not to --preds")
     args.vault = args.vault or "per-record"
 
-    recs = [r for r in fetch(args.split, args.cache) if r["axes"]["language"] == args.language]
+    recs = pick(fetch(args.split, args.cache), args.language, args.part)
     parsed = [gold_spans(r) for r in recs]
     golds, skipped = [g for g, _ in parsed], sum(n for _, n in parsed)
     meta = {"benchmark": "REDACT", "commit": COMMIT, "split": args.split, "language": args.language,
-            "records": len(recs), "skipped_misaligned": skipped, "detector": args.name}
+            "part": args.part, "records": len(recs), "skipped_misaligned": skipped, "detector": args.name}
     if args.dry_run:
         self_test()
         types = Counter(g["type"] for gs in golds for g in gs)
@@ -270,10 +300,15 @@ def main() -> int:
     else:
         meta["vault"] = args.vault
         preds = mask_all(args.url, recs, args.user_id, args.vault)
+        if args.save_preds:
+            rows = [{"record": i, "spans": [{k: s[k] for k in ("start", "end", "kind", "detector")} for s in ps],
+                     "failed": False, "mismatches": 0} for i, ps in enumerate(preds)]
+            args.save_preds.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     res = score(recs, golds, preds)
     report(res, meta)
     mode = f"-{meta['vault']}" if "vault" in meta else ""
-    out = args.out or args.cache / f"run-{args.split}-{args.language}-{args.name}{mode}.json"
+    which = f"-{args.part}" if args.part != "all" else ""
+    out = args.out or args.cache / f"run-{args.split}-{args.language}{which}-{args.name}{mode}.json"
     out.write_text(json.dumps({**meta, **res}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"report: {out}")
     return 0
