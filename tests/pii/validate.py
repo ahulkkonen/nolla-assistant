@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-KINDS = {"PERSON", "HETU", "IBAN", "PHONE", "ADDRESS", "POSTCODE_CITY", "PLATE", "EMAIL", "ORG"}
+KINDS = {"PERSON", "HETU", "IBAN", "PHONE", "ADDRESS", "POSTCODE_CITY", "PLATE", "EMAIL", "DOB", "ORG"}
 HETU_CHARS = "0123456789ABCDEFHJKLMNPRSTUVWXY"
 CENTURY = {"+": 1800, "-": 1900, "Y": 1900, "X": 1900, "W": 1900, "V": 1900, "U": 1900,
            "A": 2000, "B": 2000, "C": 2000, "D": 2000, "E": 2000, "F": 2000}
@@ -105,7 +105,7 @@ def composition(recs: list[dict]) -> list[str]:
     hetus = [s["canonical"] for s in spans if s["kind"] == "HETU"]
     fi = [s for s in spans if s["kind"] == "IBAN" and s["canonical"].startswith("FI")]
     need = {
-        "lines == 609": len(recs) == 609,
+        "lines == 633": len(recs) == 633,
         "oblique-name lines >= 60": sum(1 for r in recs if "inflected" in r["tags"] and any(s["kind"] == "PERSON" for s in r["spans"])) >= 60,
         "first-name-only >= 30": tags["first-name-only"] >= 30,
         "nickname >= 10": tags["nickname"] >= 10,
@@ -127,6 +127,8 @@ def composition(recs: list[dict]) -> list[str]:
         "plate-with-context >= 8": tags["plate-with-context"] >= 8,
         "plate-no-context >= 4": tags["plate-no-context"] >= 4,
         "plate decoys >= 3": decoys["PLATE"] >= 3,
+        "DOB >= 14": sum(s["kind"] == "DOB" for s in spans) >= 14,
+        "dob decoys >= 6": decoys["DOB"] >= 6,
         "place-vs-surname >= 25": tags["place-vs-surname"] >= 25,
         "no-pii >= 20": tags["no-pii"] >= 20,
         "multi-entity >= 15": tags["multi-entity"] >= 15,

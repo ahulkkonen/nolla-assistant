@@ -236,3 +236,35 @@ def test_phase38_housing_company_and_multi_word_street_round_trip(vault, text):
         assert re.search(r"[A-ZÅÄÖ]\w+kujalle \d+ B \d+\.", masked), masked
     if "kadulla" in text:
         assert re.search(r"[A-ZÅÄÖ]\w+kadulla \d+\.", masked), masked
+
+
+@pytest.mark.parametrize("text, date", [
+    ("Hän syntyi 7.11.1964 Kuopiossa.", "7.11.1964"), ("Syntymäaika: 03.02.1957", "03.02.1957"),
+    ('{"dob": "1990-08-27"}', "1990-08-27"), ("born on 19/10/1972 in Oulu", "19/10/1972"),
+    ("on syntynyt 4. kesäkuuta 1949.", "4. kesäkuuta 1949"), ("Date of birth: 21 March 2003", "21 March 2003"),
+    ("Mummo (s. 9.1.1931) muisti.", "9.1.1931"), ("Hakija (synt. 28.6.1979)", "28.6.1979"),
+    ("user=4471 birthdate=1988-01-30", "1988-01-30"), ("Lapsi_2_syntymäaika: 16.10.2012", "16.10.2012"),
+    ("SYNTYMAPAIVA: 12.11.1978 |", "12.11.1978"), ("date-of-birth 5/4/1968", "5/4/1968"),
+])
+def test_phase38_date_next_to_a_birth_word_is_dob(text, date):
+    assert kinds(text) == [("DOB", date)]
+
+
+@pytest.mark.parametrize("text", [
+    "Laskun eräpäivä on 28.2.2025.", "Palaveri siirtyy päivälle 2025-03-14.", "Katso ohje s. 14, tehty 3.5.2024.",
+    "Syntymäpäiväjuhlat pidetään kerhotalolla, ja ilmoittautuminen päättyy viimeistään 20.4.2025.",
+    "Syntymäaika 31.2.1990 on väärin.", "Syntymäaika 12.13.1990", "dobermann 3.5.2020", "Kys. 3.5.2020",
+    "syntaksi 3.5.2020", "Syntymäaika 1.2.19901", "3.5.2020 on hänen syntymäpäivänsä",
+    "Pojan syntymäpäivä on 14.12.2999", "birth_year=1990 updated=2024-05-03",
+    "syntymävuosi 1990, päivitetty 3.5.2024",
+    "Syntymäpaikka: Oulu, muuttanut 3.5.2024", "Syntymäaika 34.7.1990", "syntynyt 36. syyskuuta 1949",
+])
+def test_phase38_dob_decoys(text):
+    assert not [k for k in kinds(text) if k[0] == "DOB"]
+
+
+def test_phase38_birth_word_counts_before_the_date_or_directly_after_it():
+    assert kinds("Aloituspäivä 1.9.2024, syntymäaika 3.3.1990") == [("DOB", "3.3.1990")]
+    assert kinds("Hän on 6.7.1983 syntynyt.") == [("DOB", "6.7.1983")]
+    assert kinds("Hakija syntynyt 3.3.1990, työsuhde alkoi 1.9.2024") == [("DOB", "3.3.1990")]
+    assert kinds("syntymäaika 3.3.1990 tai 4.4.1990") == [("DOB", "3.3.1990")]

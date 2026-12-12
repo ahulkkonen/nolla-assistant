@@ -30,6 +30,14 @@ DATE_RE = re.compile(r"(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{4}|\d
                      r"|(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])[./]\d{4}")
 PLATE_RE = re.compile(r"\b(?:[A-ZÅÄÖ]{2,3}-[1-9]\d{0,2}|ÅL-\d{1,5})(?![\w-])")
 PLATE_CTX = re.compile(r"\b(auto|rekisteri|rekkari|pysäk|kilpi|kilve|kilv|ajoneuvo)", re.I)
+MONTHS = ("tammi helmi maalis huhti touko kesä heinä elo syys loka marras joulu".split(),
+          "january february march april may june july august september october november december".split())
+DOB_RE = re.compile(r"(?<![\w./-])(?:(\d{1,2})([./])(\d{1,2})\2(\d{4})|(\d{4})-(\d{2})-(\d{2})"
+                    rf"|(\d{{1,2}})\.? ?({'|'.join([m + 'kuuta' for m in MONTHS[0]] + MONTHS[1])}) (\d{{4}}))"
+                    r"(?![\w-]|[./]\d)", re.I)
+DOB_CTX = re.compile(r"^.*?(?<![^\W_])(?:synty(?:n|i|m[äa](?:aika|p[äa]iv[äa]))"
+                     r"|(?:synt|born|dob|birth(?:day|date|[_-]date)?)(?![\w-]))", re.I)
+DOB_S = re.compile(r"(?<![\w.])s\. ?\Z")
 
 # case order: NOM GEN PAR ADE ABL ALL INE ELA ILL (the index is the case key for surrogates).
 # Swedish names stay uninflected in Finnish text: one form for every case.
@@ -127,6 +135,17 @@ def hetu_date(m: re.Match) -> bool:
     return int(m.group(3)) >= 2
 
 
+def dob_fields(m: re.Match) -> tuple[int, int, datetime.date] | None:
+    """(day group, month group, date) of a DOB_RE match, or None when it is no calendar date."""
+    d, mo, y = (1, 3, 4) if m[1] else (7, 6, 5) if m[5] else (8, 9, 10)
+    month = int(m[mo]) if m[mo].isdigit() else next(i % 12 + 1 for i, n in enumerate(MONTHS[0] + MONTHS[1])
+                                                    if m[mo].lower().startswith(n))
+    try:
+        return d, mo, datetime.date(int(m[y]), month, int(m[d]))
+    except ValueError:
+        return None
+
+
 def hetu_valid(code: str) -> bool:
     m = HETU_RE.fullmatch(code)
     return bool(m) and hetu_date(m) and HETU_CHECK[int(m.group(1) + m.group(3)) % 31] == m.group(4).upper()
@@ -177,9 +196,10 @@ def _cand(m, kind, canonical, score=1.0, group=0):
     return Candidate(m.start(group), m.end(group), kind, canonical, "codes", score, m.group(group))
 
 
-def _near(text: str, start: int, end: int, pattern: re.Pattern, tokens: int = 5) -> bool:
-    before = text[max(0, start - WINDOW):start].split()[-tokens:]
-    after = text[end:end + WINDOW].split()[:tokens]
+def _near(text: str, start: int, end: int, pattern: re.Pattern, tokens: int = 5,
+          after_tokens: int | None = None, lo: int = 0) -> bool:
+    before = text[max(lo, start - WINDOW):start].split()[-tokens:]
+    after = text[end:end + WINDOW].split()[:tokens if after_tokens is None else after_tokens]
     return any(pattern.match(t.strip("(),.;:")) for t in before + after)
 
 
@@ -293,6 +313,13 @@ def detect(text: str, ctx=None) -> list[Candidate]:
     for m in PLATE_RE.finditer(text):
         if _near(text, m.start(), m.end(), PLATE_CTX):
             out.append(_cand(m, "PLATE", m.group(0)))
+    lo = 0
+    for m in DOB_RE.finditer(text):
+        if (f := dob_fields(m)) and f[2] <= datetime.date.today() and (
+                _near(text, m.start(), m.end(), DOB_CTX, after_tokens=1, lo=lo)
+                or DOB_S.search(text, max(0, m.start() - 3), m.start())):
+            out.append(_cand(m, "DOB", m.group(0)))
+        lo = m.end()
     lower = ctx is not None and ctx.lower
     st = streets(text, lower)
     out += st

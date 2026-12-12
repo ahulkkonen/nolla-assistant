@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 class Candidate:
     start: int
     end: int
-    kind: str  # HETU IBAN PHONE EMAIL POSTCODE ADDRESS PLATE PERSON
+    kind: str  # HETU IBAN PHONE EMAIL POSTCODE ADDRESS PLATE DOB PERSON
     canonical: str
     detector: str
     score: float

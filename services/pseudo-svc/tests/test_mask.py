@@ -862,3 +862,52 @@ def test_surrogate_pools_hold_no_name_the_gazetteer_skips():
     names = {n for ns, _, _ in pools.values() for n in ns}
     assert not [n for n in names if gazetteer.place(n) or gazetteer.common_word(n)]
     assert all(len(pools[k][0]) >= 3 for k in pools if len(k) == 2)
+
+
+DOB_TEXTS = [("Hän syntyi 7.11.1964 Kuopiossa.", "7.11.1964"), ("Syntymäaika: 03.02.1957", "03.02.1957"),
+             ("Syntymäaika: 05.4.1990", "05.4.1990"), ("born 12/11/1983 in Oulu", "12/11/1983"),
+             ('dob "1990-08-27"', "1990-08-27"), ("on syntynyt 4. kesäkuuta 1949.", "4. kesäkuuta 1949"),
+             ("Date of birth: 21 March 2003", "21 March 2003"), ("DOB 2 MAY 1981", "2 MAY 1981")]
+
+
+@pytest.mark.parametrize("date", [d for _, d in DOB_TEXTS])
+def test_dob_surrogate_is_no_calendar_date_and_keeps_year_and_format(date):
+    import random
+
+    from app.detect.codes import DOB_RE, dob_fields
+
+    real = DOB_RE.fullmatch(date)
+    d, mo, _ = dob_fields(real)
+    for seed in range(50):
+        s = S.code_surrogate(random.Random(seed), "DOB", date)
+        surr = DOB_RE.fullmatch(s)
+        assert surr and dob_fields(surr) is None and 32 <= int(surr[d]) <= 39
+        assert [i for i, g in enumerate(surr.groups()) if g] == [i for i, g in enumerate(real.groups()) if g]
+        assert re.findall(r"\d{4}", s) == re.findall(r"\d{4}", date) and re.sub(r"\w", "", s) == re.sub(r"\w", "", date)
+        if real[mo].isdigit():
+            assert (real[mo][0] == "0") <= (len(surr[mo]) == 2) and (len(real[mo]) == 1) <= (surr[mo][0] != "0")
+        else:
+            assert surr[mo].istitle() == real[mo].istitle() and surr[mo].isupper() == real[mo].isupper()
+            assert surr[mo].lower().endswith("kuuta") == real[mo].lower().endswith("kuuta")
+
+
+@pytest.mark.parametrize("text, date", DOB_TEXTS)
+def test_dob_round_trip(vault, text, date):
+    masked, spans = mask(vault, text)
+    assert [x["kind"] for x in spans] == ["DOB"] and spans[0]["surrogate"] in masked
+    assert not re.search(rf"(?<!\d){re.escape(date)}", masked)
+    assert unmask(vault, masked)[0] == text
+
+
+def test_known_dob_without_a_birth_word_is_masked_with_the_same_surrogate(vault):
+    _, spans = mask(vault, "Syntymäaika: 6.7.1983")
+    later, later_spans = mask(vault, "Kokous pidettiin 6.7.1983 Tampereella.", session="s2")
+    assert [x["kind"] for x in later_spans] == ["DOB"] and "6.7.1983" not in later
+    assert later_spans[0]["surrogate"] == spans[0]["surrogate"]
+
+
+def test_birth_date_of_another_person_in_a_session_that_saw_a_dob_is_a_new_entity(vault):
+    _, spans = mask(vault, "Syntymäaika: 3.3.1990")
+    masked, json_spans = M.mask(vault, U, "s1", json={"note": "Toisen asiakkaan syntymäaika 8.5.1990"})
+    assert "8.5.1990" not in str(masked) and [x["kind"] for x in json_spans] == ["DOB"]
+    assert json_spans[0]["entity_id"] != spans[0]["entity_id"]

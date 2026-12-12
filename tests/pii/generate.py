@@ -3,7 +3,7 @@
 Markup inside a line:
   {{surface|K|canonical|ref|note}}  gold span (fields after K are optional, empty means default)
   {{surface|!K|note}}               decoy: looks like K but is not PII (goes to "decoys", not "spans")
-K: P=PERSON H=HETU I=IBAN T=PHONE A=ADDRESS Z=POSTCODE_CITY R=PLATE E=EMAIL O=ORG
+K: P=PERSON H=HETU I=IBAN T=PHONE A=ADDRESS Z=POSTCODE_CITY R=PLATE E=EMAIL D=DOB O=ORG
 Line format: "tag,tag :: text"; "\\n" in text is a newline. Lines starting with "#" are comments.
 Every line is hand-written; codes come from a seeded Python run (see validate.py for the checks).
 
@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 KINDS = {"P": "PERSON", "H": "HETU", "I": "IBAN", "T": "PHONE", "A": "ADDRESS",
-         "Z": "POSTCODE_CITY", "R": "PLATE", "E": "EMAIL", "O": "ORG"}
+         "Z": "POSTCODE_CITY", "R": "PLATE", "E": "EMAIL", "D": "DOB", "O": "ORG"}
 
 SRC = r"""
 # --- person names in oblique cases, gradation, vowel harmony, clitics, possessives
@@ -661,6 +661,31 @@ address-no-suffix :: Toimitus osoitteeseen {{Visiopolis 3|A}}, {{00140 Helsinki|
 no-pii,address-decoy,company-form :: {{As Oy Pajulinna|!A|taloyhtiö ilman katuosoitetta}} piti yhtiökokouksen tiistaina.
 address-decoy :: Liikennetiedote: {{Valtatie 4|!A|tienumero, ei osoite}}, {{99870 Inari|Z|99870 Inari||postinumero ilman katua}} on suljettu kolarin takia.
 no-pii,address-decoy :: Kuljimme {{Pyhiinvaeltajien tietä 3|!A|lukumäärä, ei osoite}} päivää ja yövyimme teltoissa.
+# --- phase 38 PR 4: date of birth next to a birth word, with date decoys (c610-c633)
+dob-cue :: {{Heikki Nieminen|P}} syntyi {{7.11.1964|D|||taivutettu syntyi}} Kuopiossa.
+dob-cue :: Lomakkeen tiedot\nSyntymäaika: {{03.02.1957|D|||syntymäaika:, etunollat}}\nKansalaisuus: Suomi
+dob-cue,code-snippet :: {"customer": 5520, "dob": "{{1990-08-27|D|||JSON-avain dob, ISO-muoto}}", "status": "active"}
+dob-cue,english-mixed :: The applicant was born on {{19/10/1972|D|||born on, kauttaviivat}} and lives in Oulu.
+dob-cue,dob-month-name :: Isoisä on syntynyt {{4. kesäkuuta 1949|D|||kuukauden nimi}} ja täyttää pian vuosia.
+dob-cue,dob-month-name,english-mixed :: Date of birth: {{21 March 2003|D|||englanninkielinen kuukauden nimi}}
+dob-cue :: {{Tiina Kokko|P}} (s. {{9.1.1931|D|||s. suoraan ennen päivämäärää}}) muisti vielä sota-ajan.
+dob-cue :: Hakija {{Outi Kallio|P}} (synt. {{28.6.1979|D|||lyhenne synt.}}) on hakenut tukea.
+dob-cue :: Muista, että syntymäpäiväni on {{2.12.1995|D|||syntymäpäiväni}}, eli juhlat ovat lauantaina.
+dob-cue,code-snippet :: user=4471 birthdate={{1988-01-30|D|||avain birthdate=}} locale=fi
+dob-cue :: Syntymäaika, jonka hän ilmoitti, on {{14.8.1976|D|||viisi sanaa syntymäaika-sanan jälkeen}}.
+dob-cue,english-mixed :: She was born in Turku on {{2 May 1981|D|||born neljä sanaa ennen}}.
+dob-cue,code-snippet :: Lapsi_2_syntymäaika: {{16.10.2012|D|||avain alaviivalla}}
+dob-cue,english-mixed :: Patient record, DOB {{05/04/1968|D|||DOB, kauttaviivat ja etunollat}}, allergies none.
+no-pii,dob-decoy :: Laskun eräpäivä on {{28.2.2025|!D|eräpäivä, ei syntymäaika}}, maksathan ajoissa.
+no-pii,dob-decoy :: Palaveri siirtyy päivälle {{2025-03-14|!D|kokouspäivä}} kello kymmenen.
+no-pii,dob-decoy :: Katso ohje s. 14, päivitys tehty {{3.5.2024|!D|s. ei suoraan ennen päivämäärää}}.
+no-pii,dob-decoy :: Syntymäpäiväjuhlat pidetään kerhotalolla, ja ilmoittautuminen päättyy viimeistään {{20.4.2025|!D|syntymä-sana yli viiden sanan päässä}}.
+no-pii,dob-decoy :: Syntymäaika {{31.2.1990|!D|ei kalenteripäivä}} on lomakkeella väärin.
+no-pii,dob-decoy,english-mixed :: The report was born out of a long review; it shipped on {{12 June 2024|!D|born ei syntymää, päivämäärä yli viiden sanan päässä}}.
+dob-cue,dob-decoy :: Aloituspäivä {{1.9.2024|!D|syntymä-sana päivämäärän jälkeen, ei suoraan}}, syntymäaika {{3.3.1990|D|||syntymäaika ennen päivämäärää}}
+dob-cue,dob-decoy :: Hakija syntynyt {{17.5.1986|D|||syntynyt ennen päivämäärää}}, työsuhde alkoi {{2.10.2023|!D|toinen päivämäärä välissä}}.
+no-pii,dob-decoy,code-snippet :: birth_year=1979 updated={{2024-06-11|!D|birth_year ei ole syntymä-sana}}
+no-pii,dob-decoy :: Vauvan laskettu syntymäpäivä on {{3.4.2099|!D|tulevaisuuden päivämäärä}}.
 """
 
 MARK = re.compile(r"\{\{(.+?)\}\}")
@@ -721,7 +746,7 @@ def parse(n: int, line: str) -> dict:
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
     kinds = {s["kind"] for s in spans}
     for kind, tag in (("HETU", "hetu"), ("IBAN", "iban"), ("PHONE", "phone"), ("ADDRESS", "address"),
-                      ("PLATE", "plate"), ("EMAIL", "email")):
+                      ("PLATE", "plate"), ("EMAIL", "email"), ("DOB", "dob")):
         if kind in kinds and tag not in tag_list:
             tag_list.append(tag)
     if any(s["kind"] == "PERSON" and s["canonical"] != text_slice(text, s) for s in spans) and "inflected" not in tag_list:
@@ -740,7 +765,7 @@ def text_slice(text: str, span: dict) -> str:
 def main() -> None:
     lines = [ln for ln in SRC.splitlines() if ln.strip() and not ln.startswith("#")]
     recs = [parse(i + 1, ln) for i, ln in enumerate(lines)]
-    assert len(recs) == 609, len(recs)
+    assert len(recs) == 633, len(recs)
     out = Path(__file__).with_name("corpus.jsonl")
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
     print(f"wrote {len(recs)} lines to {out}")

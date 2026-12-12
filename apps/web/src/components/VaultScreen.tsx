@@ -53,6 +53,7 @@ const KIND: Record<string, string> = {
   POSTCODE_CITY: 'postinumero',
   EMAIL: 'sähköposti',
   PLATE: 'rekisterinumero',
+  DOB: 'syntymäaika',
 };
 // The sidecar sends kinds in upper case.
 const kind = (k: string) => KIND[k.toUpperCase()] ?? k;

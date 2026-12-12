@@ -7,12 +7,12 @@ All names are synthetic combinations of common Finnish first names and surnames.
 
 | File | Purpose |
 |---|---|
-| `corpus.jsonl` | 609 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys). Do not edit by hand. |
+| `corpus.jsonl` | 633 labelled texts: c001–c312 from phase 3, c313–c516 from phase 12, c517–c550 from the mixed-case fix, c551–c554 from the memory eval false positives, c555–c559 from phase 33 (street and surname decoys), c560–c562 from phase 34 (adjective decoys), c563–c568 from phase 36 PR A (company, ordinary-word and date decoys), c569–c576 from phase 36 PR B (foreign letters, Cyrillic, sentence-start surnames, "Surname, First", chat handles, three-part names), c577–c581 from phase 36 PR C (invalid hetu decoys without a hetu word, street suffixes -raitio, -silta, -puisto), c582–c586 from phase 36 PR D (a particle with an unknown surname, ALL-CAPS names, a district decoy), c587–c609 from phase 38 PR 3 (hetu cue words and look-back, housing-company prefix, multi-word street, street without a suffix, with decoys), c610–c633 from phase 38 PR 4 (a date of birth next to a birth word, with date decoys). Do not edit by hand. |
 | `generate.py` | Hand-written source of the corpus with inline markup. Edit this file, then run it to rebuild `corpus.jsonl`. |
 | `validate.py` | Checks the corpus and prints the counts per kind and per tag. |
 | `vault-seed.json` | The 15 people that the harness registers in the vault before a run. |
 | `harness.py` | Sends each text to `POST /mask` and computes recall and precision. Writes `last-run.json`. |
-| `last-run.json` | The result of the last full run (2026-12-12, all 609 lines). The root `README.md` links to it. |
+| `last-run.json` | The result of the last full run (2026-12-12, all 633 lines). The root `README.md` links to it. |
 | `redact.py` | Scores `POST /mask` on the Finnish part of REDACT, a third-party benchmark. See "REDACT" below. |
 | `compare/` | Compares `pseudo-svc` with three open PII models on REDACT. See "Comparison" below. |
 
@@ -42,7 +42,9 @@ PSEUDO_URL=http://pseudo-svc:8000 python3 -I tests/pii/harness.py
 
 ## Kinds
 
-`PERSON`, `HETU`, `IBAN`, `PHONE`, `ADDRESS`, `POSTCODE_CITY`, `PLATE`, `EMAIL`, `ORG`.
+`PERSON`, `HETU`, `IBAN`, `PHONE`, `ADDRESS`, `POSTCODE_CITY`, `PLATE`, `EMAIL`, `DOB`, `ORG`.
+`DOB` is a date of birth: a past date with a birth word (`syntynyt`, `syntymäaika`, `born`, `DOB`) in the five words
+before it and no other date between them, or in the word directly after it, or with `s.` directly before it.
 `ORG` spans are not recall targets. They make false positives on brand names measurable.
 A `POSTCODE_CITY` span holds the postcode and the city, but only the postcode is masked: the city stays.
 
@@ -63,8 +65,9 @@ Thresholds (phase-12 gate, `docs/decisions/phase-12-pseudo.md`, raised in `docs/
 | `EMAIL` | recall of `EMAIL` spans | 100 % |
 | `ADDRESS` | recall of `ADDRESS` spans (street name and number) | 100 % |
 | `POSTCODE_CITY` | recall of `POSTCODE_CITY` spans (the postcode) | 100 % |
+| `DOB` | recall of `DOB` spans | 100 % |
 | `precision PERSON` | precision of predicted `PERSON` spans | 99 % |
-| `precision <kind>` | precision of each predicted kind `EMAIL`, `ADDRESS`, `POSTCODE_CITY`, `HETU`, `IBAN`, `PHONE` | 100 % |
+| `precision <kind>` | precision of each predicted kind `EMAIL`, `ADDRESS`, `POSTCODE_CITY`, `HETU`, `IBAN`, `PHONE`, `DOB` | 100 % |
 
 The report also gives recall for `vault_known_names` (`PERSON` spans whose `ref` is in `vault-seed.json`) and `unseen_names` (all other `PERSON` spans), and recall and precision for `PLATE`, without a threshold. Plates without a context word are expected misses (plan §6, layer 1).
 

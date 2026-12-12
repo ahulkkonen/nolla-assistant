@@ -9,13 +9,14 @@ import re
 from functools import lru_cache
 
 from . import forms
-from .detect.codes import (HOUSING, STREET_MULTI_RE, STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH, email_forms,
-                           hetu_check_char, luhn_ok)
+from .detect.codes import (DOB_RE, HOUSING, MONTHS, STREET_MULTI_RE, STREET_RE, STREET_SUFFIX, SUFFIX_CASE, SWEDISH,
+                           dob_fields, email_forms, hetu_check_char, luhn_ok)
 from .detect.gazetteer import COMMON_NAME_COUNT, common_word, names, place, readings
 from .vault import SurrogateConflict
 
 PLACEHOLDER = {"PERSON": "henkilö", "HETU": "hetu", "IBAN": "tili", "PHONE": "puhelin", "EMAIL": "sähköposti",
-               "ADDRESS": "osoite", "POSTCODE_CITY": "postinumero", "PLATE": "rekisterinumero"}
+               "ADDRESS": "osoite", "POSTCODE_CITY": "postinumero", "PLATE": "rekisterinumero",
+               "DOB": "syntymäaika"}
 FAKE_STREETS = [
     "Pihlaja", "Vaahtera", "Kanerva", "Kataja", "Tuomi", "Haapa", "Lehmus", "Saarni", "Kotka", "Kurki",
     "Joutsen", "Kuovi", "Tikka", "Peippo", "Västäräkki", "Sinivuokko", "Kielo", "Apila", "Kaisla", "Ruoko",
@@ -202,6 +203,19 @@ def code_surrogate(r: random.Random, kind: str, canonical: str) -> str:
         return "".join(r.choice(abc) for _ in letters) + "-" + str(r.randrange(10 ** (len(digits) - 1), 10 ** len(digits)))
     if kind == "POSTCODE_CITY":
         return canonical[0] + "99" + _digits(r, 2)
+    if kind == "DOB":
+        m = DOB_RE.fullmatch(canonical)
+        d, mo, _ = dob_fields(m)
+        new = r.randrange(1, 13)
+        if m[mo].isdigit():
+            name = f"{new:{'02d' if m[mo][0] == '0' or len(m[mo]) == len(m[d]) == 2 else 'd'}}"
+        else:
+            name = MONTHS[0][new - 1] + "kuuta" if m[mo].lower().endswith("kuuta") else MONTHS[1][new - 1]
+            name = name.upper() if m[mo].isupper() else name.capitalize() if m[mo][0].isupper() else name
+        out = canonical
+        for g, v in sorted([(d, str(r.randrange(32, 40))), (mo, name)], key=lambda gv: -m.start(gv[0])):
+            out = out[:m.start(g)] + v + out[m.end(g):]
+        return out
     if kind == "ADDRESS":
         if prefix := HOUSING.match(canonical):
             return f"{prefix.group(0)} {r.choice([s for s in FAKE_STREETS if s not in canonical.split()])}"
