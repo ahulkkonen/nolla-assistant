@@ -248,16 +248,35 @@ Rules of the run:
   prints, because the REDACT Dataset Terms apply to the text. The directory also holds the `pseudo-svc` spans of each
   vault mode (`pseudo-svc-<mode>.jsonl`), so `redact.py --preds` can score them again.
 
-Results of 2026-12-11 (`results/2026-12-11-full.json`, 537 FI records, entity leak in percent; lower is better):
+Results of 2026-12-12, after phase 38 (`results/2026-12-12-full.json`, `-test.json` and `-dev.json`; entity leak in
+percent, lower is better). `pseudo-svc` ran at commit `0274054`. The four models have the same pins as on 2026-12-11,
+so their saved predictions of that run were scored again for each part.
+
+The test part (281 records). `pseudo-svc` was tuned on the dev part only, and only numbers were read from the test
+part:
+
+| Detector | In scope | Standard policy | All types | PERSON | ADDRESS | HETU invalid | Spans with no gold entity |
+|---|---|---|---|---|---|---|---|
+| `pseudo-svc`, `per-record` | **3.1** | 4.4 | 36.3 | **3.2** | 6.4 | 10.9 | **14.3** |
+| `pseudo-svc`, `shared` | **3.1** | **4.2** | 36.0 | **3.1** | 6.4 | 10.9 | 20.3 |
+| `bardsai` | 4.1 | 4.9 | **21.5** | 4.0 | 17.3 | **2.3** | 35.9 |
+| `gliner2` | 6.7 | 6.7 | 24.0 | 8.0 | **0.9** | 18.3 | 21.4 |
+| `helsinki` | 10.3 | 14.5 | 38.8 | 5.6 | 96.8 | 10.3 | 56.2 |
+| `openai` | 32.7 | 31.8 | 42.6 | 38.6 | 58.6 | 30.3 | 38.1 |
+
+All 537 records (the dev part is in it, so `pseudo-svc` has seen half of these records):
 
 | Detector | In scope | Standard policy | All types | PERSON | ADDRESS | HETU invalid | Spans with no gold entity | Seconds |
 |---|---|---|---|---|---|---|---|---|
-| `pseudo-svc`, `per-record` | **3.6** | 9.8 | 40.0 | **3.2** | 13.5 | 15.1 | **12.2** | 112 |
-| `pseudo-svc`, `shared` | **3.4** | 9.5 | 39.7 | **2.9** | 13.5 | 12.9 | 14.3 | 1,550 |
-| `bardsai` | 4.8 | **5.4** | **22.2** | 4.7 | 21.2 | **1.8** | 34.5 | 591 |
-| `gliner2` | 7.5 | 7.7 | 25.4 | 8.6 | **7.3** | 18.6 | 20.9 | 641 |
+| `pseudo-svc`, `per-record` | **2.7** | 3.9 | 36.1 | **2.8** | **6.2** | 7.2 | **13.1** | 123 |
+| `pseudo-svc`, `shared` | **2.6** | **3.8** | 35.7 | **2.6** | **6.2** | 7.2 | 18.9 | 301 |
+| `bardsai` | 4.8 | 5.4 | **22.2** | 4.7 | 21.2 | **1.8** | 34.5 | 591 |
+| `gliner2` | 7.5 | 7.7 | 25.4 | 8.6 | 7.3 | 18.6 | 20.9 | 641 |
 | `helsinki` | 10.5 | 14.4 | 38.9 | 6.2 | 97.2 | 8.2 | 57.2 | 33 |
 | `openai` | 34.4 | 33.5 | 44.4 | 39.8 | 58.8 | 35.1 | 35.5 | 4,589 |
+
+The results of 2026-12-11, before phase 38, are in `results/2026-12-11-full.json` and in
+`docs/decisions/phase-37-pii-compare.md`.
 
 The scopes are the groups of the scoring rules above: "in scope" holds the types that `pseudo-svc` masks, "standard
 policy" adds the identifiers of a standard PII policy, and "all types" holds every disclosed REDACT type, also health
@@ -267,11 +286,13 @@ high. Each model has 0 failed records and 0 span text mismatches.
 What the numbers do not show:
 
 - REDACT is synthetic text. No real documents were used.
+- `pseudo-svc` was tuned on REDACT (phase 36 on the full set, phase 38 on the dev part). The models ran untuned, at
+  their defaults.
 - REDACT does not label every PII value. Some "spans with no gold entity" are real PII, so read the list in the full
-  report before you call a span a false positive.
-- The seconds are the wall time on one Mac with an Apple CPU and Docker, one detector at a time. `pseudo-svc`
-  `shared` is slow. In this mode one vault holds the people of all 537 records. The cause of the slow requests is not
-  known yet (an open follow-up).
+  report before you call a span a false positive. In `shared` mode, the vault also masks a known birth date or handle
+  in later records, and REDACT reuses such values across records.
+- The seconds are the wall time on one Mac with an Apple CPU and Docker, one detector at a time. The model times are
+  from the run of 2026-12-11.
 - `helsinki` masks addresses only from its Helsinki street list. Most REDACT addresses are elsewhere.
 
 Commands:
