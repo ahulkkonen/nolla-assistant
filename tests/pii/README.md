@@ -200,6 +200,32 @@ Rules of the run:
 - The results file holds only numbers. The full reports with the misses stay in the temporary directory that `run.sh`
   prints, because the REDACT Dataset Terms apply to the text.
 
+Results of 2026-12-11 (`results/2026-12-11-full.json`, 537 FI records, entity leak in percent; lower is better):
+
+| Detector | In scope | Standard policy | All types | PERSON | ADDRESS | HETU invalid | Spans with no gold entity | Seconds |
+|---|---|---|---|---|---|---|---|---|
+| `pseudo-svc`, `per-record` | **3.6** | 9.8 | 40.0 | **3.2** | 13.5 | 15.1 | **12.2** | 112 |
+| `pseudo-svc`, `shared` | **3.4** | 9.5 | 39.7 | **2.9** | 13.5 | 12.9 | 14.3 | 1,550 |
+| `bardsai` | 4.8 | **5.4** | **22.2** | 4.7 | 21.2 | **1.8** | 34.5 | 591 |
+| `gliner2` | 7.5 | 7.7 | 25.4 | 8.6 | **7.3** | 18.6 | 20.9 | 641 |
+| `helsinki` | 10.5 | 14.4 | 38.9 | 6.2 | 97.2 | 8.2 | 57.2 | 33 |
+| `openai` | 34.4 | 33.5 | 44.4 | 39.8 | 58.8 | 35.1 | 35.5 | 4,589 |
+
+The scopes are the groups of the scoring rules above: "in scope" holds the types that `pseudo-svc` masks, "standard
+policy" adds the identifiers of a standard PII policy, and "all types" holds every disclosed REDACT type, also health
+data, salaries, dates and job titles. `pseudo-svc` does not mask these types by design, so its "all types" leak is
+high. Each model has 0 failed records and 0 span text mismatches.
+
+What the numbers do not show:
+
+- REDACT is synthetic text. No real documents were used.
+- REDACT does not label every PII value. Some "spans with no gold entity" are real PII, so read the list in the full
+  report before you call a span a false positive.
+- The seconds are the wall time on one Mac with an Apple CPU and Docker, one detector at a time. `pseudo-svc`
+  `shared` is slow. In this mode one vault holds the people of all 537 records. The cause of the slow requests is not
+  known yet (an open follow-up).
+- `helsinki` masks addresses only from its Helsinki street list. Most REDACT addresses are elsewhere.
+
 Commands:
 
 ```sh

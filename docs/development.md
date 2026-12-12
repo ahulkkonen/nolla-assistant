@@ -61,7 +61,7 @@ to `.githooks`; the pre-commit hook runs Biome on the staged files.
 | `scripts/restore-drill.sh` | Backup and restore on a local S3 stand-in | Docker, Node |
 | `python3 -I tests/pii/harness.py` | Recall and precision on the Finnish corpus | A running `pseudo-svc` |
 | `python3 -I tests/pii/redact.py` | Leak rates on the Finnish part of the REDACT benchmark | A running `pseudo-svc`, network for the first download |
-| `tests/pii/compare/run.sh` | REDACT leak rates of `pseudo-svc` and three open PII models, side by side | Docker, about 30 GB of free disk |
+| `tests/pii/compare/run.sh` | REDACT leak rates of `pseudo-svc` and four open PII detectors, side by side | Docker, about 30 GB of free disk |
 | `pytest` in `services/pseudo-svc` | Sidecar unit tests | Python 3.12 |
 
 Playwright needs Chromium. Install it once:

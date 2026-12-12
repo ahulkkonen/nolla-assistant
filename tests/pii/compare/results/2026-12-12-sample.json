@@ -1,0 +1,253 @@
+{
+  "benchmark": "REDACT",
+  "commit": "252232ac29669beeb99cb6474eeb2736761be508",
+  "split": "sample",
+  "language": "FI",
+  "records": 40,
+  "detectors": {
+    "pseudo-svc-per-record": {
+      "revision": "77b08150ca5afa7a149984a9aaec77f198475a61",
+      "dirty": true,
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 4.4,
+          "chars": 6746,
+          "char_leak_pct": 3.0
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 10.0,
+          "chars": 7103,
+          "char_leak_pct": 7.6
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 41.2,
+          "chars": 12421,
+          "char_leak_pct": 45.1
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 4.3,
+          "chars": 3904,
+          "char_leak_pct": 3.1
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 11.1,
+          "chars": 267,
+          "char_leak_pct": 9.7
+        }
+      },
+      "predicted": 444,
+      "false_positive_pct": 9.2,
+      "detect_seconds": 4
+    },
+    "pseudo-svc-shared": {
+      "revision": "77b08150ca5afa7a149984a9aaec77f198475a61",
+      "dirty": true,
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 4.0,
+          "chars": 6746,
+          "char_leak_pct": 2.8
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 9.5,
+          "chars": 7103,
+          "char_leak_pct": 7.3
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 40.9,
+          "chars": 12421,
+          "char_leak_pct": 44.9
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 4.1,
+          "chars": 3904,
+          "char_leak_pct": 2.9
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 7.4,
+          "chars": 267,
+          "char_leak_pct": 6.0
+        }
+      },
+      "predicted": 452,
+      "false_positive_pct": 10.2,
+      "detect_seconds": 19
+    },
+    "gliner2": {
+      "revision": "1cb4166094dc58fa8d836429f060d6c95f62b495",
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 8.0,
+          "chars": 6746,
+          "char_leak_pct": 5.9
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 7.6,
+          "chars": 7103,
+          "char_leak_pct": 5.6
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 26.7,
+          "chars": 12421,
+          "char_leak_pct": 34.2
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 9.6,
+          "chars": 3904,
+          "char_leak_pct": 8.4
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 11.1,
+          "chars": 267,
+          "char_leak_pct": 10.5
+        }
+      },
+      "predicted": 1132,
+      "false_positive_pct": 23.9,
+      "detect_seconds": 56,
+      "failed_records": [],
+      "span_text_mismatches": 0
+    },
+    "openai": {
+      "revision": "7ffa9a043d54d1be65afb281eddf0ffbe629385b",
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 33.9,
+          "chars": 6746,
+          "char_leak_pct": 30.7
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 32.8,
+          "chars": 7103,
+          "char_leak_pct": 30.1
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 46.1,
+          "chars": 12421,
+          "char_leak_pct": 48.5
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 37.3,
+          "chars": 3904,
+          "char_leak_pct": 35.2
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 44.4,
+          "chars": 267,
+          "char_leak_pct": 44.2
+        }
+      },
+      "predicted": 666,
+      "false_positive_pct": 42.9,
+      "detect_seconds": 417,
+      "failed_records": [],
+      "span_text_mismatches": 0
+    },
+    "bardsai": {
+      "revision": "091984b5fbce4c161abc4776ed0f4e3206e1b374",
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 5.6,
+          "chars": 6746,
+          "char_leak_pct": 6.4
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 6.2,
+          "chars": 7103,
+          "char_leak_pct": 7.0
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 26.8,
+          "chars": 12421,
+          "char_leak_pct": 32.5
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 4.8,
+          "chars": 3904,
+          "char_leak_pct": 5.9
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 3.7,
+          "chars": 267,
+          "char_leak_pct": 3.0
+        }
+      },
+      "predicted": 859,
+      "false_positive_pct": 40.6,
+      "detect_seconds": 41,
+      "failed_records": [],
+      "span_text_mismatches": 0
+    },
+    "helsinki": {
+      "revision": "42810072345c27cb9a77613933f5be4368805047",
+      "leak": {
+        "in scope": {
+          "entities": 572,
+          "entity_leak_pct": 10.5,
+          "chars": 6746,
+          "char_leak_pct": 9.5
+        },
+        "standard policy": {
+          "entities": 609,
+          "entity_leak_pct": 13.6,
+          "chars": 7103,
+          "char_leak_pct": 11.8
+        },
+        "all types": {
+          "entities": 944,
+          "entity_leak_pct": 39.8,
+          "chars": 12421,
+          "char_leak_pct": 40.7
+        },
+        "PERSON": {
+          "entities": 415,
+          "entity_leak_pct": 5.5,
+          "chars": 3904,
+          "char_leak_pct": 4.0
+        },
+        "HETU valid checksum": null,
+        "HETU invalid checksum": {
+          "entities": 27,
+          "entity_leak_pct": 7.4,
+          "chars": 267,
+          "char_leak_pct": 0.7
+        }
+      },
+      "predicted": 1122,
+      "false_positive_pct": 57.4,
+      "detect_seconds": 4,
+      "failed_records": [],
+      "span_text_mismatches": 0
+    }
+  }
+}
